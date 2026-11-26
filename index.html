@@ -243,19 +243,34 @@ const woodMat = i => new THREE.MeshPhysicalMaterial({ map: woodTex[i % woodTex.l
 // ---------- blocks ----------
 const blockGeo = new RoundedBoxGeometry(L, H, W, 3, 0.022);
 let blocks = [];
-function addBlock(x, y, z, rotY, h = H, layer = 0) {
-  const mesh = new THREE.Mesh(blockGeo, woodMat((Math.random() * 1000) | 0));
+// special blocks: each has its own look, weight and grip on its neighbours
+const KINDS = {
+  wood:  { density: 1.0, mu: WOOD_MU },
+  gold:  { density: 1.0, mu: WOOD_MU, label: 'ذهبية',
+           mat: () => new THREE.MeshPhysicalMaterial({ color: 0xd9a93a, metalness: 1, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.2 }) },
+  glass: { density: 0.8, mu: 0.18, label: 'زجاجية',
+           mat: () => new THREE.MeshPhysicalMaterial({ color: 0xcfe6ff, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.42, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.5, specularIntensity: 1, envMapIntensity: 1.6 }) },
+  metal: { density: 3.0, mu: 0.36, label: 'معدنية',
+           mat: () => new THREE.MeshPhysicalMaterial({ color: 0x9ea6b0, metalness: 1, roughness: 0.34, clearcoat: 0.25 }) },
+};
+function addBlock(x, y, z, rotY, h = H, layer = 0, kind = 'wood') {
+  const K = KINDS[kind];
+  const mesh = new THREE.Mesh(blockGeo, K.mat ? K.mat() : woodMat((Math.random() * 1000) | 0));
   mesh.castShadow = mesh.receiveShadow = true; mesh.scale.y = h / H; scene.add(mesh);
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(q).setLinearDamping(0.05).setAngularDamping(0.1));
-  const col = world.createCollider(RAPIER.ColliderDesc.cuboid(L / 2, h / 2, W / 2).setDensity(1).setFriction(WOOD_MU).setRestitution(0.02), body);
-  const b = { mesh, body, col, h, layer, restY: y, held: false, v: 0 }; mesh.userData.b = b; blocks.push(b); return b;
+  const col = world.createCollider(RAPIER.ColliderDesc.cuboid(L / 2, h / 2, W / 2).setDensity(K.density).setFriction(K.mu).setRestitution(0.02), body);
+  const b = { mesh, body, col, h, layer, kind, mu: K.mu, restY: y, held: false, v: 0 }; mesh.userData.b = b; blocks.push(b); return b;
 }
 function buildTower() {
   for (const b of blocks) { scene.remove(b.mesh); b.mesh.material.dispose(); world.removeRigidBody(b.body); }
   blocks = [];
   // real blocks differ by fractions of a millimetre: thicker ones carry the load, thinner ones are loose
   let base = 0;
+  // a few special blocks somewhere between the second layer and the third from the top
+  const special = new Map(), pool = [];
+  for (let i = 1; i < LAYERS - 2; i++) for (let s = 0; s < 3; s++) pool.push(i * 3 + s);
+  for (const k of ['gold', 'glass', 'glass', 'metal', 'metal']) { const at = (Math.random() * pool.length) | 0; special.set(pool.splice(at, 1)[0], k); }
   for (let i = 0; i < LAYERS; i++) {
     // the layer above always rests on two blocks (stable); the third is loose by 0.5–1.1 mm
     const hs = [H - Math.random() * 0.001, H - Math.random() * 0.001, H - Math.random() * 0.001];
@@ -263,8 +278,9 @@ function buildTower() {
     if (i < LAYERS - 1) hs[loose] -= 0.01 + Math.random() * 0.012;
     for (let s = -1; s <= 1; s++) {
       const h = hs[s + 1], y = base + h / 2, j = () => (Math.random() - 0.5) * 0.012, rot = (Math.random() - 0.5) * 0.01;
-      if (i % 2 === 0) addBlock(j(), y, s * PITCH + j() * 0.4, rot, h, i);
-      else addBlock(s * PITCH + j() * 0.4, y, j(), Math.PI / 2 + rot, h, i);
+      const kind = special.get(i * 3 + s + 1) || 'wood';
+      if (i % 2 === 0) addBlock(j(), y, s * PITCH + j() * 0.4, rot, h, i, kind);
+      else addBlock(s * PITCH + j() * 0.4, y, j(), Math.PI / 2 + rot, h, i, kind);
     }
     base += Math.max(...hs);
   }
@@ -464,7 +480,7 @@ function setKinematic(b, on) {
     b.col.setFriction(SLIP_MU); b.col.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
   } else {
     b.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-    b.col.setFriction(WOOD_MU); b.col.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Average);
+    b.col.setFriction(b.mu); b.col.setFrictionCombineRule(RAPIER.CoefficientCombineRule.Average);
     b.body.setLinvel(V3(0, 0, 0), true); b.body.setAngvel(V3(0, 0, 0), true);
   }
 }
@@ -474,7 +490,7 @@ const wakeAll = () => blocks.forEach(b => b.body.wakeUp());
 // Impacts use modal synthesis: a beech block rings at a few inharmonic modes (free-free bar ratios
 // 1 : 2.76 : 5.40) that die out within tens of milliseconds, on top of a short contact click.
 let actx = null, master = null, muted = false, servo = null, slide = null;
-const bank = { wood: [], table: [] }, AS = { impacts: 0, creaks: 0, slide: 0 };
+const bank = { wood: [], table: [], metal: [], glass: [] }, AS = { impacts: 0, creaks: 0, slide: 0 };
 let lastHit = 0, lastCreak = 0;
 function synth(dur, modes, click, seed) {
   const sr = actx.sampleRate, n = Math.ceil(sr * dur), buf = actx.createBuffer(1, n, sr), d = buf.getChannelData(0), r = rng(seed);
@@ -497,6 +513,18 @@ function buildBank() {
       { f, a: 1, d: 0.032 }, { f: f * 2.756, a: 0.42, d: 0.016 }, { f: f * 5.404, a: 0.16, d: 0.008 },
       { f: 380 + r() * 260, a: 0.35, d: 0.022 }      // the stack/table behind it
     ], { a: 0.9, d: 0.0025, tone: 0.55 }, 31 + k));
+  }
+  for (let k = 0; k < 3; k++) {                      // steel bar: long inharmonic ring
+    const r = rng(300 + k), f = 2100 + r() * 500;
+    bank.metal.push(synth(0.9, [
+      { f, a: 1, d: 0.45 }, { f: f * 2.756, a: 0.6, d: 0.25 }, { f: f * 5.404, a: 0.35, d: 0.12 }, { f: f * 8.93, a: 0.2, d: 0.06 }
+    ], { a: 0.6, d: 0.002, tone: 0.8 }, 41 + k));
+  }
+  for (let k = 0; k < 3; k++) {                      // glass: bright clink, quick shimmer
+    const r = rng(600 + k), f = 3400 + r() * 900;
+    bank.glass.push(synth(0.5, [
+      { f, a: 1, d: 0.18 }, { f: f * 2.32, a: 0.5, d: 0.09 }, { f: f * 3.9, a: 0.3, d: 0.05 }
+    ], { a: 0.5, d: 0.0015, tone: 0.9 }, 61 + k));
   }
   for (let k = 0; k < 4; k++) {                      // block on the table top: duller, lower knock
     const r = rng(500 + k), f = 150 + r() * 90;
@@ -523,10 +551,10 @@ function initAudio() {
   const sg = actx.createGain(); sg.gain.value = 0; src.connect(bp); bp.connect(sg); sg.connect(master); src.start();
   slide = { bp, g: sg };
 }
-function hit(v, pos, onTable) {
+function hit(v, pos, onTable, kind = 'wood') {
   if (!actx || muted) return;
   const now = actx.currentTime; if (now - lastHit < 0.012) return; lastHit = now; AS.impacts++;
-  const list = onTable ? bank.table : bank.wood, src = actx.createBufferSource();
+  const list = kind === 'metal' || kind === 'glass' ? bank[kind] : onTable ? bank.table : bank.wood, src = actx.createBufferSource();
   src.buffer = list[(Math.random() * list.length) | 0]; src.playbackRate.value = 0.92 + Math.random() * 0.16;
   const g = actx.createGain(); g.gain.value = Math.min(1, Math.pow(v / 10, 1.3)) * (onTable ? 1 : 0.8);
   const pan = actx.createStereoPanner ? actx.createStereoPanner() : null;
@@ -554,7 +582,7 @@ function creak(amount) {                              // low wooden groan of a s
 function impacts() {
   for (const b of blocks) {
     const v = b.body.linvel(), sp = Math.hypot(v.x, v.y, v.z), drop = b.v - sp;
-    if (drop > 1.6 && !b.held) { const t = b.body.translation(); hit(drop, t, t.y < b.h * 0.75 && (b.layer > 0 || Math.hypot(t.x, t.z) > 1.2)); }
+    if (drop > 1.6 && !b.held) { const t = b.body.translation(); hit(drop, t, t.y < b.h * 0.75 && (b.layer > 0 || Math.hypot(t.x, t.z) > 1.2), b.kind); }
     b.v = sp;
   }
 }
@@ -609,7 +637,7 @@ const PCOL = PCSS.map(c => new THREE.Color(c));
 const multi = () => G.players.length > 1;
 const humanTurn = () => !G.players[G.turn]?.ai;
 const cur = () => G.players[G.turn];
-function highlight(b, on) { if (!b) return; b.mesh.material.emissive = on ? PCOL[G.turn] : new THREE.Color(0); b.mesh.material.emissiveIntensity = on ? 0.28 : 0; }
+function highlight(b, on) { if (!b) return; b.mesh.material.emissive = on ? PCOL[G.turn] : new THREE.Color(0); b.mesh.material.emissiveIntensity = on ? (b.kind === 'wood' ? 0.28 : 0.5) : 0; }
 // how much of the tower's weight rests on this block, measured from the solver's real contact impulses
 function loadOn(b) {
   let imp = 0;
@@ -707,7 +735,10 @@ function award(b) {
   const low = Math.max(0, si.top - si.layer); if (low) parts.push(['من الأسفل', low]);
   if (si.tight >= 0.7) parts.push(['مشدودة', 15]); else if (si.tight >= 0.3) parts.push(['نصف مشدودة', 7]);
   if (G.turnMaxShake < 0.06) parts.push(['يد ثابتة', 10]);
-  let total = parts.reduce((a, p) => a + p[1], 0);
+  let total = 0;
+  if (b.kind === 'metal') parts.push(['معدنية', 8]);
+  if (b.kind === 'glass') parts.push(['زجاجية', 5]);
+  total = parts.reduce((a, p) => a + p[1], 0);
   if (b.kind === 'gold') { parts.push(['ذهبية ×2', total]); total *= 2; }
   cur().pts += total; G.points = cur().pts;
   G.lastAward = total;
@@ -1074,7 +1105,7 @@ resize();
 camera.position.copy(camAnim ? camAnim.p1 : camera.position); if (camAnim) { controls.target.copy(camAnim.t1); camAnim = null; }
 ui();
 $('loading').remove();
-window.__game = { G, AS, looseness,  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
+window.__game = { G, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
 requestAnimationFrame(frame);
 </script>
 <script>
