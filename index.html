@@ -543,7 +543,8 @@ const wakeAll = () => blocks.forEach(b => b.body.wakeUp());
 // Impacts use modal synthesis: a beech block rings at a few inharmonic modes (free-free bar ratios
 // 1 : 2.76 : 5.40) that die out within tens of milliseconds, on top of a short contact click.
 let actx = null, master = null, muted = false, servo = null, slide = null, windSnd = null;
-const bank = { wood: [], table: [], metal: [], glass: [] }, AS = { impacts: 0, creaks: 0, slide: 0 };
+const bank = { wood: [], table: [], metal: [], glass: [] }, AS = { impacts: 0, creaks: 0, slide: 0, beats: 0, applause: 0, groan: 0, cheer: 0 };
+let applauseBuf = null, nextBeat = 0;
 let lastHit = 0, lastCreak = 0;
 function synth(dur, modes, click, seed) {
   const sr = actx.sampleRate, n = Math.ceil(sr * dur), buf = actx.createBuffer(1, n, sr), d = buf.getChannelData(0), r = rng(seed);
@@ -591,7 +592,7 @@ function initAudio() {
   try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
   const comp = actx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
   master = actx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(comp); comp.connect(actx.destination);
-  buildBank();
+  buildBank(); applauseBuf = makeApplause();
   // servo hum of the arms
   const o = actx.createOscillator(), o2 = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
   o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = 110; o2.frequency.value = 220.5; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 2; g.gain.value = 0;
@@ -626,6 +627,57 @@ function rumble() {                                 // low rumble before a tremo
   const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 120;
   const g = actx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.9, t + 0.8); g.gain.linearRampToValueAtTime(0, t + 3);
   src.connect(lp); lp.connect(g); g.connect(master); src.start(t); src.stop(t + 3);
+}
+// ---------- the room: heartbeat and a small crowd ----------
+function makeApplause() {                           // hundreds of short filtered claps, swelling then fading
+  const sr = actx.sampleRate, n = sr * 2.6, buf = actx.createBuffer(2, n, sr), r = rng(777);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let k = 0; k < 520; k++) {
+      const t0 = Math.pow(r(), 0.8) * 2.2, at = (t0 * sr) | 0, len = (0.012 * sr) | 0, amp = (0.3 + r() * 0.7) * Math.min(1, t0 * 4) * Math.max(0, 1 - t0 / 2.4);
+      let lp = 0; const tone = 0.25 + r() * 0.5;
+      for (let i = 0; i < len && at + i < n; i++) { lp += ((r() * 2 - 1) - lp) * tone; d[at + i] += lp * amp * Math.exp(-i / (len * 0.25)); }
+    }
+    let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(d[i])); for (let i = 0; i < n; i++) d[i] /= pk;
+  }
+  return buf;
+}
+function applause(level = 1) {
+  if (!actx || muted || !applauseBuf) return; AS.applause++;
+  const src = actx.createBufferSource(); src.buffer = applauseBuf; src.playbackRate.value = 0.95 + Math.random() * 0.1;
+  const g = actx.createGain(); g.gain.value = 0.25 * level; src.connect(g); g.connect(master); src.start();
+}
+// voices: detuned saws through two vowel formants, pitch gliding (down = "ooooh", up = cheer)
+function crowdVoices(f1, f2, p0, p1, dur, gain) {
+  const t = actx.currentTime, out = actx.createGain(); out.gain.setValueAtTime(0, t);
+  out.gain.linearRampToValueAtTime(gain, t + 0.15); out.gain.setValueAtTime(gain, t + dur * 0.6); out.gain.linearRampToValueAtTime(0, t + dur);
+  const fa = actx.createBiquadFilter(), fb = actx.createBiquadFilter(); fa.type = fb.type = 'bandpass'; fa.frequency.value = f1; fb.frequency.value = f2; fa.Q.value = 6; fb.Q.value = 8;
+  const mix = actx.createGain(); mix.gain.value = 0.5; mix.connect(fa); mix.connect(fb); fa.connect(out); fb.connect(out); out.connect(master);
+  for (let v = 0; v < 9; v++) {
+    const o = actx.createOscillator(), og = actx.createGain(), d = 0.85 + Math.random() * 0.4, st = t + Math.random() * 0.18;
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(p0 * d, st); o.frequency.exponentialRampToValueAtTime(p1 * d, st + dur);
+    const vib = actx.createOscillator(), vg = actx.createGain(); vib.frequency.value = 4 + Math.random() * 2; vg.gain.value = p0 * d * 0.02; vib.connect(vg); vg.connect(o.frequency);
+    og.gain.value = 0.12; o.connect(og); og.connect(mix); o.start(st); o.stop(t + dur + 0.1); vib.start(st); vib.stop(t + dur + 0.1);
+  }
+}
+function groan() { if (!actx || muted) return; AS.groan++; crowdVoices(460, 820, 250, 165, 1.9, 0.55); }
+function cheer() { if (!actx || muted) return; AS.cheer++; crowdVoices(760, 1250, 260, 360, 1.6, 0.4); applause(1.4); }
+// heartbeat: "lub-dub", faster and louder as the tension rises
+function heartbeat(level) {
+  AS.beats++;
+  const t = actx.currentTime;
+  [[0, 58, 1], [0.16, 48, 0.7]].forEach(([dt, f, a]) => {
+    const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(f * 1.6, t + dt); o.frequency.exponentialRampToValueAtTime(f, t + dt + 0.05);
+    g.gain.setValueAtTime(0, t + dt); g.gain.linearRampToValueAtTime(0.9 * a * level, t + dt + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.18);
+    o.connect(g); g.connect(master); o.start(t + dt); o.stop(t + dt + 0.2);
+  });
+}
+function tension() {
+  if (G.state === 'over' || RP) return 0;
+  const pushing = G.state === 'ready' || G.state === 'extracting';
+  return Math.min(1, Math.max(pushing ? (G.shake - 0.06) / 0.25 : 0, (G.sway - 0.15) / 0.4,
+    (G.state === 'idle' || G.state === 'approach' || G.state === 'ready') && G.timeLeft < 5 ? (5 - G.timeLeft) / 5 : 0));
 }
 function tick(sec) {                                // clock tick in the last five seconds
   if (!actx || muted) return;
@@ -673,6 +725,8 @@ function audioTick() {
   AS.slide = Math.max(AS.slide, lvl);
   slide.g.gain.setTargetAtTime(lvl, now, 0.03); slide.bp.frequency.setTargetAtTime(700 + sp * 900, now, 0.05);
   if (windSnd) { const wl = G.env === 'wind' && !muted ? 0.05 + ENV.gust * 0.5 : 0; windSnd.g.gain.setTargetAtTime(wl, now, 0.3); windSnd.f.frequency.setTargetAtTime(350 + ENV.gust * 700, now, 0.3); }
+  const ten = tension();
+  if (ten > 0.05 && !muted && now >= nextBeat) { heartbeat(0.35 + ten * 0.65); nextBeat = now + 60 / (70 + ten * 80); }
   const strain = Math.max(G.sway, (G.state === 'ready' || G.state === 'extracting') && G.shake > 0.1 ? G.shake : 0);
   if (strain > 0.4 && now - lastCreak > 0.6 && Math.random() < 0.3) { lastCreak = now; creak(strain * 0.5); }
 }
@@ -810,13 +864,14 @@ function award(b) {
   if (b.kind === 'gold') { parts.push(['ذهبية ×2', total]); total *= 2; }
   cur().pts += total; G.points = cur().pts;
   G.lastAward = total;
+  if (total >= 55) applause(1.3); else if (total >= 35) applause(0.8);
   toast(`+${total}`, PCSS[G.turn], parts.slice(1).map(p => `${p[0]} +${p[1]}`).join(' · '));
   return total;
 }
 
 function collapse() {
   if (G.state === 'over') return;
-  haptic('collapse');
+  haptic('collapse'); setTimeout(groan, 350);
   endRound('collapse');
 }
 function timeUp() {
@@ -837,7 +892,7 @@ function endRound(reason) {
   ui();
   const gen = G.gen;
   // keep simulating the fall for 2 s of physics time, then replay from 1.6 s before the collapse
-  if (reason === 'win') buzz([30, 60, 30, 60, 120]);
+  if (reason === 'win') { buzz([30, 60, 30, 60, 120]); cheer(); }
   if (reason === 'collapse') G.pendingReplay = { at: G.simT + 2.0, from: G.simT - 1.6, gen };
   else setTimeout(() => { if (gen === G.gen) showResult(); }, 900);
 }
@@ -855,7 +910,7 @@ function showResult() {
       const champ = tied.length > 1 ? '🤝 تعادل: <b class="win">' + tied.map(o => esc(o[0].name)).join(' و ') + '</b>' : '🏆 بطل الجلسة: <b class="win">' + esc(order[0][0].name) + '</b>';
       $('final').innerHTML = `${last ? champ : `الجولة ${S.round} من ${S.rounds} — ${esc(who.name)} يخسر نقاط الجولة`}` +
         '<table class="sesstable">' + order.map(([p, t, i]) => `<tr><td style="color:${PCSS[i]}">●</td><td>${esc(p.name)}</td><td>${t}</td></tr>`).join('') + '</table>';
-      if (!last) { $('nextRound').hidden = false; $('again').hidden = true; }
+      if (!last) { $('nextRound').hidden = false; $('again').hidden = true; } else cheer();
     } else {
       const rest = G.players.filter(p => p !== who).sort((a, b) => b.pts - a.pts), top = rest.filter(p => p.pts === rest[0].pts);
       $('final').innerHTML = (top.length > 1 ? `🤝 تعادل: <b class="win">${top.map(p => esc(p.name)).join(' و ')}</b><br>` : `🏆 الفائز: <b class="win">${esc(rest[0].name)}</b><br>`) + G.players.map(p => `${esc(p.name)}: ${p.pts}`).join(' · ');
@@ -960,7 +1015,7 @@ function checkCollapse() {
   for (const b of blocks) {
     if (b.held) continue;
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(b));
-    if (Math.abs(up.y) < 0.93 || b.body.translation().y < b.restY - 0.17) { window.__why = { i: blocks.indexOf(b), layer: b.layer, kind: b.kind, y: +b.body.translation().y.toFixed(3), restY: +b.restY.toFixed(3), up: +up.y.toFixed(3), state: G.state, sel: blocks.indexOf(G.sel) }; collapse(); return; }
+    if (Math.abs(up.y) < 0.93 || b.body.translation().y < b.restY - 0.17) { collapse(); return; }
   }
 }
 function reset() {
@@ -1421,7 +1476,7 @@ resize();
 camera.position.copy(camAnim ? camAnim.p1 : camera.position); if (camAnim) { controls.target.copy(camAnim.t1); camAnim = null; }
 ui();
 $('loading').remove();
-window.__game = { G, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
+window.__game = { G, tension, applause, groan, cheer, heartbeat, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
 requestAnimationFrame(frame);
 </script>
 <script>
