@@ -7,7 +7,7 @@
 <style>
   :root{
     --bg:#0a0b0e; --panel:rgba(22,24,29,.86); --line:rgba(255,255,255,.08);
-    --text:#eef0f3; --muted:#8b919c; --chip:#2b2e35; --accent:#4c8dff; --danger:#ff5a5a; --ok:#3ccf8e;
+    --text:#eef0f3; --muted:#8b919c; --chip:#2b2e35; --accent:#4c8dff; --danger:#ff5a5a; --ok:#3ccf8e; --p1:#4c8dff; --p2:#ff8a3d;
   }
   @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0a0b0e;--text:#eef0f3}}
   :root[data-theme="dark"]{--bg:#0a0b0e;--text:#eef0f3}
@@ -37,6 +37,7 @@
   .seg button{background:none;border:0;color:var(--muted);font:inherit;font-size:14px;padding:8px 14px;border-radius:10px;cursor:pointer;white-space:nowrap}
   .seg button.on{background:var(--chip);color:var(--text)}
   .actions{display:grid;grid-template-columns:2fr 2fr 1.2fr 0.9fr;gap:8px;max-width:560px;width:100%;align-self:center}
+  body.duo .actions{grid-template-columns:2fr 2fr 0.9fr}
   .actions button{font:inherit;font-weight:700;font-size:15px;border-radius:14px;border:1px solid var(--line);padding:14px 6px;
     background:var(--panel);color:var(--text);cursor:pointer;transition:transform .08s,background .2s,opacity .2s}
   .actions button:active{transform:scale(.97)}
@@ -48,12 +49,33 @@
   .meters{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;max-width:560px;width:100%;align-self:center;font-size:12px;color:var(--muted)}
   .bar{height:5px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden}
   .bar div{height:100%;width:0;background:var(--accent);transition:width .1s,background .2s}
+  #menu{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,6,8,.6);backdrop-filter:blur(4px)}
+  #menu.show{display:flex}
   #overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,6,8,.55);backdrop-filter:blur(4px)}
   #overlay.show{display:flex}
   .card{background:#15171c;border:1px solid var(--line);border-radius:20px;padding:26px 24px;text-align:center;width:min(320px,86vw)}
   .card h2{margin:0 0 6px;font-size:24px}
   .card p{margin:0 0 18px;color:var(--muted)}
   .card button{font:inherit;font-weight:700;font-size:16px;border:0;border-radius:12px;padding:12px 28px;background:#eef0f3;color:#111;cursor:pointer}
+  .card .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .card button.ghost{background:var(--chip);color:var(--text)}
+  #menu .modes{display:grid;gap:10px;margin-top:6px}
+  #menu .modes button{width:100%;padding:14px}
+  #menu .names{display:none;gap:8px;margin-top:12px}
+  #menu.duo .names{display:grid}
+  #menu input{font:inherit;font-size:15px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0e0f13;color:var(--text);text-align:center}
+  #menu input#n1{border-color:var(--p1)} #menu input#n2{border-color:var(--p2)}
+  .score2{display:none;gap:6px}
+  body.duo .score2{display:flex} body.duo .solo-only{display:none}
+  .pscore{border-radius:12px;padding:6px 10px;text-align:center;min-width:64px;background:var(--panel);border:1px solid var(--line);opacity:.55;transition:opacity .2s,border-color .2s}
+  .pscore b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+  .pscore span{font-size:11px;color:var(--muted);display:block;max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pscore.on{opacity:1}
+  #ps1.on{border-color:var(--p1);box-shadow:0 0 0 1px var(--p1)} #ps2.on{border-color:var(--p2);box-shadow:0 0 0 1px var(--p2)}
+  #toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);padding:14px 26px;border-radius:16px;font-size:22px;font-weight:800;
+    background:var(--panel);border:2px solid var(--p1);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
+  #toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  #final b.win{color:var(--ok)}
   #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);background:var(--bg);font-size:15px}
   #mute{pointer-events:auto;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;width:40px;height:40px;font-size:18px;cursor:pointer}
 </style>
@@ -73,7 +95,8 @@
     <div><h1>روبو برج</h1><small>تحكّم دقيق بذراعين آليين</small></div>
   </div>
   <div class="stats">
-    <div class="stat"><b id="score">0</b><span>القطع</span></div>
+    <div class="stat solo-only"><b id="score">0</b><span>القطع</span></div>
+    <div class="score2"><div class="pscore" id="ps1"><b>0</b><span>اللاعب ١</span></div><div class="pscore" id="ps2"><b>0</b><span>اللاعب ٢</span></div></div>
     <div class="stat"><b id="floors">18</b><span>الطوابق</span></div>
     <button id="mute" title="الصوت">🔊</button>
   </div>
@@ -97,7 +120,16 @@
   </div>
 </div>
 
-<div id="overlay"><div class="card"><h2>انهار البرج!</h2><p id="final">نقلت 0 قطعة</p><button id="again">العب مجدداً</button></div></div>
+<div id="overlay"><div class="card"><h2 id="overTitle">انهار البرج!</h2><p id="final">نقلت 0 قطعة</p><div class="row"><button id="again">العب مجدداً</button><button id="toMenu" class="ghost">القائمة</button></div></div></div>
+<div id="menu" class="show"><div class="card">
+  <h2>روبو برج</h2><p>اسحب القطع من البرج دون أن يسقط</p>
+  <div class="modes">
+    <button id="m1" class="ghost">لاعب واحد</button>
+    <button id="m2" class="ghost">لاعبان على نفس الجهاز</button>
+  </div>
+  <div class="names"><input id="n1" maxlength="14" value="اللاعب ١" aria-label="اسم اللاعب الأول"><input id="n2" maxlength="14" value="اللاعب ٢" aria-label="اسم اللاعب الثاني"><button id="startDuo">ابدأ المباراة</button></div>
+</div></div>
+<div id="toast"></div>
 <div id="loading">جارٍ تحميل المحرك ثلاثي الأبعاد…</div>
 
 <script type="module">
@@ -447,10 +479,10 @@ function servoTick() {
 }
 
 // ---------- game state ----------
-const G = { dragTarget: null, shake: 0, snap: null, state: 'idle', sel: null, gen: 0, score: 0, pushHeld: false, pushD: 0, pushStart: null, startPos: null, axis: null,
+const G = { mode: 'solo', turn: 0, names: ['اللاعب ١', 'اللاعب ٢'], pts: [0, 0], dragTarget: null, shake: 0, snap: null, state: 'idle', sel: null, gen: 0, score: 0, pushHeld: false, pushD: 0, pushStart: null, startPos: null, axis: null,
   held: null, heldLocalP: null, heldLocalQ: null, align: 0, alignP: null, alignQ: null, auto: false, simT: 0, graceT: 0.3 };
-const HL = new THREE.Color(0x2b6bff);
-function highlight(b, on) { if (!b) return; b.mesh.material.emissive = on ? HL : new THREE.Color(0); b.mesh.material.emissiveIntensity = on ? 0.28 : 0; }
+const PCOL = [new THREE.Color(0x2b6bff), new THREE.Color(0xff7a1a)];
+function highlight(b, on) { if (!b) return; b.mesh.material.emissive = on ? PCOL[G.mode === 'duo' ? G.turn : 0] : new THREE.Color(0); b.mesh.material.emissiveIntensity = on ? 0.28 : 0; }
 function disp() { return G.sel ? posOf(G.sel).sub(G.startPos).dot(G.axis) : 0; }
 const canExtract = () => G.state === 'ready' && disp() >= 0.42;
 
@@ -519,10 +551,10 @@ async function extract() {
   setKinematic(b, false); b.held = false; G.held = null; b.layer = tgt.layer; b.restY = tgt.c.y - 0.012; G.alignTarget = false;
   await puller.go(tipT, yawP, 0, 0.3); if (gen !== G.gen) return;
   await puller.go(tipT.clone().addScaledVector(tgt.axis, 1.1).add(new THREE.Vector3(0, 0.3, 0)), yawP, 0, 0.7);
-  G.score++; G.sel = null; G.state = 'settling'; ui(); wakeAll();
+  G.score++; if (G.mode === 'duo') G.pts[G.turn]++; G.sel = null; G.state = 'settling'; ui(); wakeAll();
   puller.go(puller.home, Math.PI, 0, 1.0);
   await wait(1.2); if (gen !== G.gen) return;
-  if (G.state === 'settling') { G.state = 'idle'; ui(); }
+  if (G.state === 'settling') { G.state = 'idle'; if (G.mode === 'duo') nextTurn(); ui(); }
 }
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
 
@@ -533,8 +565,27 @@ function collapse() {
   if (G.sel) highlight(G.sel, false);
   wakeAll(); pusher.go(pusher.home, 0, 0, 1.2); puller.go(puller.home, Math.PI, 0, 1.2);
   ui();
-  setTimeout(() => { $('final').textContent = `نقلت ${G.score} ${G.score === 1 ? 'قطعة' : 'قطع'} بنجاح`; $('overlay').classList.add('show'); }, 2200);
+  const gen = G.gen;
+  setTimeout(() => {
+    if (gen !== G.gen) return;
+    if (G.mode === 'duo') {
+      const lose = G.turn, win = 1 - G.turn;
+      $('overTitle').textContent = `${G.names[lose]} أسقط البرج!`;
+      $('final').innerHTML = `🏆 الفائز: <b class="win">${esc(G.names[win])}</b><br>${esc(G.names[0])}: ${G.pts[0]} · ${esc(G.names[1])}: ${G.pts[1]}`;
+    } else {
+      $('overTitle').textContent = 'انهار البرج!';
+      $('final').textContent = `نقلت ${G.score} ${G.score === 1 ? 'قطعة' : 'قطع'} بنجاح`;
+    }
+    $('overlay').classList.add('show');
+  }, 2200);
 }
+const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function toast(text, color) {
+  const t = $('toast'); t.textContent = text; t.style.borderColor = color; t.style.color = color;
+  t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1500);
+}
+function nextTurn() { G.turn = 1 - G.turn; announceTurn(); }
+function announceTurn() { toast(`دور ${G.names[G.turn]}`, G.turn ? 'var(--p2)' : 'var(--p1)'); }
 function checkCollapse() {
   if (G.state === 'over' || G.simT < G.graceT) return;
   if (!G.settled) { G.settled = true; blocks.forEach(b => b.restY = b.body.translation().y); return; }
@@ -551,7 +602,14 @@ function reset() {
   buildTower();
   pusher.stop(); puller.stop();
   pusher.tip.copy(pusher.home); pusher.yaw = 0; puller.tip.copy(puller.home); puller.yaw = Math.PI; puller.grip = 0;
+  G.turn = 0; G.pts = [0, 0];
   $('overlay').classList.remove('show'); ui();
+  if (G.mode === 'duo') announceTurn();
+}
+function startGame(mode) {
+  G.mode = mode; document.body.classList.toggle('duo', mode === 'duo');
+  if (mode === 'duo') G.names = [$('n1').value.trim() || 'اللاعب ١', $('n2').value.trim() || 'اللاعب ٢'];
+  $('menu').classList.remove('show'); reset();
 }
 
 // ---------- auto play ----------
@@ -640,10 +698,12 @@ document.querySelectorAll('#views button').forEach(b => b.onclick = () => setVie
 // ---------- UI ----------
 function ui() {
   $('score').textContent = G.score;
+  ['ps1', 'ps2'].forEach((id, i) => { const el = $(id); el.classList.toggle('on', G.turn === i); el.firstElementChild.textContent = G.pts[i]; el.lastElementChild.textContent = G.names[i]; });
   const { top } = blocks.length ? towerInfo() : { top: 17 }; $('floors').textContent = top + 1;
   const st = G.state, ce = canExtract();
   $('push').disabled = !(st === 'ready') || G.auto;
   $('extract').disabled = !ce || G.auto; $('extract').classList.toggle('ready', ce && !G.auto);
+  $('auto').hidden = G.mode === 'duo';
   $('auto').classList.toggle('on', G.auto); $('auto').textContent = G.auto ? 'إيقاف' : 'تلقائي';
   const msg = {
     idle: 'المس قطعة لاختيارها · إصبعان لتدوير الكاميرا وتقريبها',
@@ -654,7 +714,7 @@ function ui() {
     settling: 'انتظار استقرار البرج…',
     over: 'انهار البرج!'
   }[st];
-  $('status').textContent = msg;
+  $('status').textContent = (G.mode === 'duo' && st !== 'over' ? `${G.names[G.turn]}: ` : '') + msg;
   const stepOn = { idle: 'select', approach: 'select', ready: ce ? 'pull' : 'push', extracting: 'pull', placing: 'place', settling: 'place' }[st];
   document.querySelectorAll('.steps i').forEach(i => i.classList.toggle('on', i.dataset.s === stepOn));
 }
@@ -682,6 +742,10 @@ addEventListener('keyup', e => { if (e.code === 'Space') pushOff(); });
 $('extract').onclick = () => { initAudio(); extract(); };
 $('auto').onclick = () => { initAudio(); if (G.state === 'over') return; G.auto = !G.auto; ui(); if (G.auto) autoLoop(); };
 $('reset').onclick = reset; $('again').onclick = reset;
+$('toMenu').onclick = () => { $('overlay').classList.remove('show'); $('menu').classList.add('show'); };
+$('m1').onclick = () => { initAudio(); startGame('solo'); };
+$('m2').onclick = () => { $('menu').classList.add('duo'); $('n1').focus(); };
+$('startDuo').onclick = () => { initAudio(); startGame('duo'); };
 $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; };
 
 // ---------- touch & mouse gestures ----------
