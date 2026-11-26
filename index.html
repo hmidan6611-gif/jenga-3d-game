@@ -83,6 +83,11 @@
     background:conic-gradient(var(--text) calc(var(--k,0)*1turn), transparent 0);-webkit-mask:radial-gradient(circle,transparent 26px,#000 27px);mask:radial-gradient(circle,transparent 26px,#000 27px)}
   #press.on{opacity:.85}
   #probes{color:var(--muted);font-weight:600;font-size:13px}
+  #replayBar{position:fixed;top:calc(env(safe-area-inset-top) + 14px);left:50%;transform:translateX(-50%);display:none;align-items:center;gap:10px;
+    background:rgba(180,30,30,.85);color:#fff;font-weight:800;border-radius:999px;padding:6px 8px 6px 14px;z-index:5}
+  #replayBar button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:6px 12px;background:#fff;color:#111;cursor:pointer}
+  body.replaying #replayBar{display:flex}
+  body.replaying #bottom, body.replaying header, body.replaying .steps, body.replaying #timer{opacity:0;pointer-events:none}
   #toast small{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-top:4px}
   #toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);padding:14px 26px;border-radius:16px;font-size:22px;font-weight:800;
     background:var(--panel);border:2px solid var(--p1);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
@@ -118,6 +123,7 @@
 </header>
 <div id="timer" class="paused"><span>⏱</span><span id="tnum">25</span><div class="tbar"><div></div></div><span id="probes">👆2</span></div>
 <div id="press"></div>
+<div id="replayBar"><span>● إعادة بطيئة</span><button id="skipReplay">تخطّي</button></div>
 <div class="steps"><i data-s="select">اختر</i>·<i data-s="push">ادفع</i>·<i data-s="pull">اسحب</i>·<i data-s="place">ضع</i></div>
 
 <div id="bottom">
@@ -763,7 +769,9 @@ function endRound(reason) {
   wakeAll(); pusher.go(pusher.home, 0, 0, 1.2); puller.go(puller.home, Math.PI, 0, 1.2);
   ui();
   const gen = G.gen;
-  setTimeout(() => { if (gen === G.gen) showResult(); }, reason === 'collapse' ? 2200 : 900);
+  // keep simulating the fall for 2 s of physics time, then replay from 1.6 s before the collapse
+  if (reason === 'collapse') G.pendingReplay = { at: G.simT + 2.0, from: G.simT - 1.6, gen };
+  else setTimeout(() => { if (gen === G.gen) showResult(); }, 900);
 }
 function showResult() {
   const who = cur(), timeOut = G.endReason === 'time';
@@ -835,6 +843,8 @@ function checkCollapse() {
   }
 }
 function reset() {
+  if (RP) { RP = null; document.body.classList.remove('replaying'); controls.enabled = true; }
+  REC.length = 0; G.pendingReplay = null;
   G.gen++; G.state = 'idle'; G.sel = null; G.held = null; G.score = 0; G.pushHeld = false; G.auto = false; G.simT = 0; G.settled = false;
   G.pushD = 0; G.dragTarget = null; G.shake = 0; G.snap = null; G.stuck = false; G.alignTarget = false;
   setPusher(false);
@@ -996,6 +1006,58 @@ $('m2').onclick = () => { $('menu').classList.add('duo'); $('n1').focus(); };
 $('startDuo').onclick = () => { initAudio(); startGame('match', [{ name: $('n1').value.trim() || 'اللاعب ١' }, { name: $('n2').value.trim() || 'اللاعب ٢' }]); };
 $('mute').onclick = () => { initAudio(); muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; if (master) master.gain.value = muted ? 0 : 1; };
 
+// ---------- slow-motion replay of the last seconds ----------
+const REC = [];                       // { t, p: Float32Array(n*7), a: [tip xyz, yaw, grip] x2 }
+let RP = null;                        // active replay
+function record() {
+  const n = blocks.length, p = new Float32Array(n * 7);
+  for (let i = 0; i < n; i++) { const t = blocks[i].body.translation(), r = blocks[i].body.rotation(); p.set([t.x, t.y, t.z, r.x, r.y, r.z, r.w], i * 7); }
+  const a = [pusher, puller].flatMap(A => [A.tip.x, A.tip.y, A.tip.z, A.yaw, A.grip]);
+  REC.push({ t: G.simT, p, a });
+  while (REC.length && REC[0].t < G.simT - 6) REC.shift();
+}
+function startReplay(from, done) {
+  if (REC.length < 10) { done(); return; }
+  const t0 = Math.max(from, REC[0].t), t1 = REC[REC.length - 1].t;
+  const mid = new THREE.Vector3(0, 2.6, 0);
+  RP = { t: t0, t0, t1, done, speed: 0.35, ang: Math.atan2(camera.position.x, camera.position.z), mid,
+         saved: { pos: camera.position.clone(), tgt: controls.target.clone() } };
+  camAnim = null; controls.enabled = false; document.body.classList.add('replaying');
+  if (actx && master) master.gain.setTargetAtTime(muted ? 0 : 0.35, actx.currentTime, 0.2);   // muffled, like a replay
+}
+function endReplay() {
+  if (!RP) return; const done = RP.done; RP = null;
+  document.body.classList.remove('replaying'); controls.enabled = true;
+  if (actx && master) master.gain.setTargetAtTime(muted ? 0 : 1, actx.currentTime, 0.1);
+  for (const b of blocks) { b.mesh.position.copy(b.body.translation()); b.mesh.quaternion.copy(b.body.rotation()); }
+  [pusher, puller].forEach(A => { A.tip.copy(A.home); });
+  setView('arms'); done();
+}
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+function replayFrame(dt) {
+  RP.t += dt * RP.speed;
+  if (RP.t >= RP.t1) { endReplay(); return; }
+  let i = REC.findIndex(r => r.t >= RP.t); if (i < 1) i = 1;
+  const A = REC[i - 1], B = REC[i], k = THREE.MathUtils.clamp((RP.t - A.t) / Math.max(1e-6, B.t - A.t), 0, 1);
+  const n = Math.min(blocks.length, A.p.length / 7);
+  for (let j = 0; j < n; j++) {
+    const o = j * 7, m = blocks[j].mesh;
+    m.position.set(A.p[o] + (B.p[o] - A.p[o]) * k, A.p[o + 1] + (B.p[o + 1] - A.p[o + 1]) * k, A.p[o + 2] + (B.p[o + 2] - A.p[o + 2]) * k);
+    _q1.set(A.p[o + 3], A.p[o + 4], A.p[o + 5], A.p[o + 6]); _q2.set(B.p[o + 3], B.p[o + 4], B.p[o + 5], B.p[o + 6]);
+    m.quaternion.slerpQuaternions(_q1, _q2, k);
+  }
+  [pusher, puller].forEach((Arm, ai) => {
+    const o = ai * 5, f = x => A.a[o + x] + (B.a[o + x] - A.a[o + x]) * k;
+    Arm.tip.set(f(0), f(1), f(2)); Arm.yaw = A.a[o + 3] + angDiff(A.a[o + 3], B.a[o + 3]) * k; Arm.grip = f(4);
+  });
+  // cinematic orbit, slowly closing in
+  const u = (RP.t - RP.t0) / (RP.t1 - RP.t0);
+  const far = camera.aspect < 1 ? 17 : 11, ang = RP.ang + u * 1.4, r = far - u * far * 0.3;
+  camera.position.set(Math.sin(ang) * r, 3.8 + Math.sin(u * Math.PI) * 1.5, Math.cos(ang) * r);
+  camera.lookAt(RP.mid); controls.target.copy(RP.mid);
+}
+$('skipReplay').onclick = endReplay;
+
 // ---------- touch & mouse gestures ----------
 // one finger: tap a block to choose it, then drag that block to push it out.
 // two fingers: rotate the camera and pinch to zoom. (mouse: drag empty space to rotate, wheel to zoom)
@@ -1071,8 +1133,11 @@ addEventListener('resize', resize);
 let acc = 0, last = performance.now(), uiT = 0;
 function frame(now) {
   const realDt = Math.min(0.5, (now - last) / 1000), dt = Math.min(0.05, realDt); last = now; acc += dt;
+  if (RP) { acc = 0; replayFrame(realDt); pusher.solve(); puller.solve(); renderer.render(scene, camera); requestAnimationFrame(frame); return; }
   let n = 0; while (acc >= STEP && n < 8) { substep(STEP); acc -= STEP; n++; } if (n >= 8) acc = 0;
   for (const b of blocks) { b.mesh.position.copy(b.body.translation()); b.mesh.quaternion.copy(b.body.rotation()); }
+  record();
+  if (G.pendingReplay && G.simT >= G.pendingReplay.at) { const pr = G.pendingReplay; G.pendingReplay = null; if (pr.gen === G.gen) startReplay(pr.from, () => { if (pr.gen === G.gen) showResult(); }); }
   impacts(); measureShake(); measureSway();
   pusher.solve(); puller.solve();
   checkCollapse();
@@ -1105,7 +1170,7 @@ resize();
 camera.position.copy(camAnim ? camAnim.p1 : camera.position); if (camAnim) { controls.target.copy(camAnim.t1); camAnim = null; }
 ui();
 $('loading').remove();
-window.__game = { G, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
+window.__game = { G, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
 requestAnimationFrame(frame);
 </script>
 <script>
