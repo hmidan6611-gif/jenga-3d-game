@@ -59,14 +59,27 @@
   .card button{font:inherit;font-weight:700;font-size:16px;border:0;border-radius:12px;padding:12px 28px;background:#eef0f3;color:#111;cursor:pointer}
   .card .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
   .card button.ghost{background:var(--chip);color:var(--text)}
-  #menu .modes{display:grid;gap:10px;margin-top:6px}
+  .card.menu{width:min(390px,94vw);max-height:90vh;overflow:auto;display:grid;gap:12px;padding:22px 18px}
+  .card.menu > p{margin:0}
+  .card.menu .tabs{justify-self:center}
+  .card.menu section{display:grid;gap:10px}
+  .card.menu section[hidden]{display:none}
+  .card .skins{justify-self:center;flex-wrap:wrap;justify-content:center}
+  #dailyInfo b,#records b{color:var(--text)}
+  .card .seg button{background:none;color:var(--muted);padding:8px 12px;font-size:14px;border-radius:10px;font-weight:600}
+  .card .seg button.on{background:var(--chip);color:var(--text)}
+  .card .hint{color:var(--muted);font-size:13px;margin:0;line-height:1.6}
+  .card .label{color:var(--muted);font-size:12px;margin-bottom:-6px}
+  .card button.small{padding:8px 12px;font-size:14px}
+  .prow{display:grid;grid-template-columns:10px 1fr auto auto;gap:6px;align-items:center}
+  .prow i{width:10px;height:10px;border-radius:50%;background:var(--pc)}
+  .prow input,.prow select{font:inherit;font-size:14px;padding:8px 8px;border-radius:10px;border:1px solid var(--line);background:#0e0f13;color:var(--text);min-width:0}
+  .prow input{border-color:var(--pc)}
+  .prow button{background:none;color:var(--muted);padding:6px 8px;font-size:16px}
+  .sesstable{width:100%;border-collapse:collapse;margin:10px 0 4px;font-size:14px;font-variant-numeric:tabular-nums}
+  .sesstable td{padding:4px 6px;border-top:1px solid var(--line)} .sesstable td:last-child{text-align:left;font-weight:800}
   #menu .envs{margin:0 auto 12px;flex-wrap:wrap;justify-content:center}
   #menu .envs button{padding:7px 10px;font-size:13px}
-  #menu .modes button{width:100%;padding:14px}
-  #menu .names{display:none;gap:8px;margin-top:12px}
-  #menu.duo .names{display:grid}
-  #menu input{font:inherit;font-size:15px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0e0f13;color:var(--text);text-align:center}
-  #menu input#n1{border-color:var(--p1)} #menu input#n2{border-color:var(--p2)}
   .score2{display:none;gap:6px}
   body.multi .score2{display:flex} body.multi .solo-only{display:none}
   .pscore{border-radius:12px;padding:6px 10px;text-align:center;min-width:64px;background:var(--panel);border:1px solid var(--line);opacity:.55;transition:opacity .2s,border-color .2s}
@@ -145,15 +158,31 @@
   </div>
 </div>
 
-<div id="overlay"><div class="card"><h2 id="overTitle">انهار البرج!</h2><p id="final">نقلت 0 قطعة</p><div class="row"><button id="again">العب مجدداً</button><button id="toMenu" class="ghost">القائمة</button></div></div></div>
-<div id="menu" class="show"><div class="card">
+<div id="overlay"><div class="card"><h2 id="overTitle">انهار البرج!</h2><p id="final">نقلت 0 قطعة</p><div class="row"><button id="again">العب مجدداً</button><button id="nextRound" hidden>الجولة التالية</button><button id="toMenu" class="ghost">القائمة</button></div></div></div>
+<div id="menu" class="show"><div class="card menu">
   <h2>روبو برج</h2><p>اسحب القطع من البرج دون أن يسقط</p>
+  <div class="seg tabs" id="tabs"><button data-tab="free" class="on">لعب حر</button><button data-tab="match">مباراة</button><button data-tab="daily">تحدي اليوم</button></div>
+  <section data-panel="free">
+    <p class="hint">أنت والبرج: اجمع أكبر عدد من النقاط قبل أن يسقط.</p>
+    <button id="m1">ابدأ</button>
+  </section>
+  <section data-panel="match" hidden>
+    <div id="plist"></div>
+    <button id="addP" class="ghost small">+ إضافة لاعب</button>
+    <div class="seg rounds" id="rounds"><button data-r="1" class="on">جولة واحدة</button><button data-r="5">أفضل من 5 جولات</button></div>
+    <button id="startMatch">ابدأ المباراة</button>
+  </section>
+  <section data-panel="daily" hidden>
+    <div id="dailyInfo" class="hint"></div>
+    <button id="startDaily">ابدأ التحدي</button>
+  </section>
+  <div class="label">البيئة</div>
   <div class="seg envs" id="envs"></div>
-  <div class="modes">
-    <button id="m1" class="ghost">لاعب واحد</button>
-    <button id="m2" class="ghost">لاعبان على نفس الجهاز</button>
-  </div>
-  <div class="names"><input id="n1" maxlength="14" value="اللاعب ١" aria-label="اسم اللاعب الأول"><input id="n2" maxlength="14" value="اللاعب ٢" aria-label="اسم اللاعب الثاني"><button id="startDuo">ابدأ المباراة</button></div>
+  <div class="label">المظهر</div>
+  <div class="seg skins" id="woodSkins"></div>
+  <div class="seg skins" id="armSkins"></div>
+  <div id="skinHint" class="hint"></div>
+  <div id="records" class="hint"></div>
 </div></div>
 <div id="toast"></div>
 <div id="loading">جارٍ تحميل المحرك ثلاثي الأبعاد…</div>
@@ -169,6 +198,8 @@ await RAPIER.init();
 // ---------- constants (1 unit = 5 cm) ----------
 const L = 1.5, H = 0.3, W = 0.5;          // block: 7.5 x 1.5 x 2.5 cm
 const LAYERS = 18, GAP = 0.006;
+let RAND = () => Math.random();          // replaced by a date-seeded generator for the daily challenge
+const TOWER = { layers: LAYERS, missing: 0 };
 const STEP = 1 / 120, GRAV = -196;   // real gravity: 9.8 m/s² at 1 unit = 5 cm
 const SH_Y = 4.8, L1 = 3.0, L2 = 3.0, BASE_X = 4.3;
 const PITCH = W + GAP;
@@ -229,16 +260,20 @@ const V3 = (x, y, z) => ({ x, y, z });
 
 // ---------- wood textures ----------
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-function woodTexture(seed) {
+function woodTexture(seed, skin = 'natural') {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 256;
   const g = c.getContext('2d'), r = rng(seed);
-  const h = 30 + r() * 7, s = 42 + r() * 14, l = 70 + r() * 9;
+  let h = 30 + r() * 7, s = 42 + r() * 14, l = 70 + r() * 9;
+  if (skin === 'walnut') { h = 24 + r() * 8; s = 26 + r() * 10; l = 21 + r() * 8; }
+  if (skin === 'painted') { h = r() * 360; s = 48 + r() * 14; l = 62 + r() * 8; }
+  if (skin === 'ebony') { h = 25 + r() * 10; s = 8 + r() * 6; l = 11 + r() * 5; }
+  const lineL = d => skin === 'ebony' ? l + 6 + d * 10 : Math.max(4, l - 16 - d * 22);
   const grad = g.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0, `hsl(${h},${s}%,${l}%)`); grad.addColorStop(.5, `hsl(${h + 2},${s - 4}%,${l + 3}%)`); grad.addColorStop(1, `hsl(${h},${s}%,${l - 2}%)`);
   g.fillStyle = grad; g.fillRect(0, 0, 1024, 256);
   for (let i = 0; i < 80; i++) {
     const y0 = r() * 256, amp = 2 + r() * 9, f = 0.002 + r() * 0.005, ph = r() * 6.28, d = r();
-    g.strokeStyle = `hsla(${h - 5},${s + 12}%,${l - 16 - d * 22}%,${0.06 + r() * 0.22})`;
+    g.strokeStyle = `hsla(${h - 5},${s + 12}%,${lineL(d)}%,${0.06 + r() * 0.22})`;
     g.lineWidth = 0.5 + r() * 2.4; g.beginPath();
     for (let x = 0; x <= 1024; x += 8) { const y = y0 + Math.sin(x * f + ph) * amp + Math.sin(x * f * 3.3 + ph * 2) * amp * 0.25; x ? g.lineTo(x, y) : g.moveTo(x, y); }
     g.stroke();
@@ -248,8 +283,10 @@ function woodTexture(seed) {
     for (let k = 9; k > 0; k--) { g.strokeStyle = `hsla(${h - 6},${s + 15}%,${l - 25 - k}%,0.18)`; g.lineWidth = 1.4; g.beginPath(); g.ellipse(kx, ky, k * 5, k * 2.2, 0, 0, 7); g.stroke(); } }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
 }
-const woodTex = Array.from({ length: 10 }, (_, i) => woodTexture(1234 + i * 77));
-const woodMat = i => new THREE.MeshPhysicalMaterial({ map: woodTex[i % woodTex.length], roughness: 0.58, metalness: 0, clearcoat: 0.12, clearcoatRoughness: 0.55, sheen: 0.2, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xfff0d8) });
+const TEX = {};
+const woodTexFor = skin => TEX[skin] ||= Array.from({ length: skin === 'painted' ? 16 : 10 }, (_, i) => woodTexture(1234 + i * 77, skin));
+let woodSkin = 'natural';
+const woodMat = i => new THREE.MeshPhysicalMaterial({ map: woodTexFor(woodSkin)[i % woodTexFor(woodSkin).length], roughness: 0.58, metalness: 0, clearcoat: 0.12, clearcoatRoughness: 0.55, sheen: 0.2, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xfff0d8) });
 
 // ---------- blocks ----------
 const blockGeo = new RoundedBoxGeometry(L, H, W, 3, 0.022);
@@ -274,21 +311,26 @@ function addBlock(x, y, z, rotY, h = H, layer = 0, kind = 'wood') {
   const b = { mesh, body, col, h, layer, kind, mu: K.mu, restY: y, held: false, v: 0 }; mesh.userData.b = b; blocks.push(b); return b;
 }
 function buildTower() {
+  const NL = TOWER.layers;
   for (const b of blocks) { scene.remove(b.mesh); b.mesh.material.dispose(); world.removeRigidBody(b.body); }
   blocks = [];
   // real blocks differ by fractions of a millimetre: thicker ones carry the load, thinner ones are loose
   let base = 0;
   // a few special blocks somewhere between the second layer and the third from the top
   const special = new Map(), pool = [];
-  for (let i = 1; i < LAYERS - 2; i++) for (let s = 0; s < 3; s++) pool.push(i * 3 + s);
-  for (const k of ['gold', 'glass', 'glass', 'metal', 'metal']) { const at = (Math.random() * pool.length) | 0; special.set(pool.splice(at, 1)[0], k); }
-  for (let i = 0; i < LAYERS; i++) {
+  for (let i = 1; i < NL - 2; i++) for (let s = 0; s < 3; s++) pool.push(i * 3 + s);
+  for (const k of ['gold', 'glass', 'glass', 'metal', 'metal']) { const at = (RAND() * pool.length) | 0; special.set(pool.splice(at, 1)[0], k); }
+  // the challenge may start with some loose blocks already gone
+  const gone = new Set();
+  while (gone.size < TOWER.missing) gone.add(2 + ((RAND() * (NL - 5)) | 0));
+  for (let i = 0; i < NL; i++) {
     // the layer above always rests on two blocks (stable); the third is loose by 0.5–1.1 mm
-    const hs = [H - Math.random() * 0.001, H - Math.random() * 0.001, H - Math.random() * 0.001];
-    const loose = Math.random() < 0.6 ? 1 : (Math.random() < 0.5 ? 0 : 2);
-    if (i < LAYERS - 1) hs[loose] -= 0.01 + Math.random() * 0.012;
+    const hs = [H - RAND() * 0.001, H - RAND() * 0.001, H - RAND() * 0.001];
+    const loose = RAND() < 0.6 ? 1 : (RAND() < 0.5 ? 0 : 2);
+    if (i < NL - 1) hs[loose] -= 0.01 + RAND() * 0.012;
     for (let s = -1; s <= 1; s++) {
-      const h = hs[s + 1], y = base + h / 2, j = () => (Math.random() - 0.5) * 0.012, rot = (Math.random() - 0.5) * 0.01;
+      const h = hs[s + 1], y = base + h / 2, j = () => (RAND() - 0.5) * 0.012, rot = (RAND() - 0.5) * 0.01;
+      if (gone.has(i) && s + 1 === loose) continue;
       const kind = special.get(i * 3 + s + 1) || 'wood';
       if (i % 2 === 0) addBlock(j(), y, s * PITCH + j() * 0.4, rot, h, i, kind);
       else addBlock(s * PITCH + j() * 0.4, y, j(), Math.PI / 2 + rot, h, i, kind);
@@ -746,6 +788,8 @@ async function extract() {
   await puller.go(tipT, yawP, 0, 0.3); if (gen !== G.gen) return;
   await puller.go(tipT.clone().addScaledVector(tgt.axis, 1.1).add(new THREE.Vector3(0, 0.3, 0)), yawP, 0, 0.7);
   G.score++; award(b); G.sel = null; G.state = 'settling'; ui(); wakeAll();
+  bumpRecords(R => { R.totalBlocks++; R.tallest = Math.max(R.tallest, towerInfo().top + 1); });
+  if (G.mode === 'daily' && G.score >= G.daily.goal) { endRound('win'); return; }
   puller.go(puller.home, Math.PI, 0, 1.0);
   await wait(1.2); if (gen !== G.gen) return;
   if (G.state === 'settling') { G.state = 'idle'; if (multi()) nextTurn(); else startTimer(); ui(); }
@@ -781,6 +825,11 @@ function timeUp() {
   haptic('turn'); endRound('time');
 }
 function endRound(reason) {
+  bumpRecords(R => {
+    R.games++;
+    if (!multi()) { R.bestPoints = Math.max(R.bestPoints, G.points); R.bestBlocks = Math.max(R.bestBlocks, G.score); }
+    if (G.mode === 'daily') { R.daily[G.daily.key] = Math.max(R.daily[G.daily.key] ?? 0, G.points); if (reason === 'win') R.dailyWins++; }
+  });
   G.state = 'over'; G.endReason = reason; G.auto = false; G.pushHeld = false; setPusher(false);
   if (G.held) { setKinematic(G.held, false); G.held.held = false; G.held = null; }
   if (G.sel) highlight(G.sel, false);
@@ -788,17 +837,31 @@ function endRound(reason) {
   ui();
   const gen = G.gen;
   // keep simulating the fall for 2 s of physics time, then replay from 1.6 s before the collapse
+  if (reason === 'win') buzz([30, 60, 30, 60, 120]);
   if (reason === 'collapse') G.pendingReplay = { at: G.simT + 2.0, from: G.simT - 1.6, gen };
   else setTimeout(() => { if (gen === G.gen) showResult(); }, 900);
 }
 function showResult() {
   const who = cur(), timeOut = G.endReason === 'time';
+  $('nextRound').hidden = true; $('again').hidden = false;
   if (multi()) {
     $('overTitle').textContent = timeOut ? `انتهى وقت ${who.name}!` : `${who.name} أسقط البرج!`;
-    const rest = G.players.filter(p => p !== who).sort((a, b) => b.pts - a.pts);
-    $('final').innerHTML = `🏆 الفائز: <b class="win">${esc(rest[0].name)}</b><br>` + G.players.map(p => `${esc(p.name)}: ${p.pts}`).join(' · ');
+    const S = G.session;
+    if (S.rounds > 1) {
+      // the player who toppled the tower loses that round's points
+      G.players.forEach((p, i) => { S.totals[i] += p === who ? 0 : p.pts; });
+      const last = S.round >= S.rounds, order = G.players.map((p, i) => [p, S.totals[i], i]).sort((a, b) => b[1] - a[1]);
+      const tied = order.filter(o => o[1] === order[0][1]);
+      const champ = tied.length > 1 ? '🤝 تعادل: <b class="win">' + tied.map(o => esc(o[0].name)).join(' و ') + '</b>' : '🏆 بطل الجلسة: <b class="win">' + esc(order[0][0].name) + '</b>';
+      $('final').innerHTML = `${last ? champ : `الجولة ${S.round} من ${S.rounds} — ${esc(who.name)} يخسر نقاط الجولة`}` +
+        '<table class="sesstable">' + order.map(([p, t, i]) => `<tr><td style="color:${PCSS[i]}">●</td><td>${esc(p.name)}</td><td>${t}</td></tr>`).join('') + '</table>';
+      if (!last) { $('nextRound').hidden = false; $('again').hidden = true; }
+    } else {
+      const rest = G.players.filter(p => p !== who).sort((a, b) => b.pts - a.pts), top = rest.filter(p => p.pts === rest[0].pts);
+      $('final').innerHTML = (top.length > 1 ? `🤝 تعادل: <b class="win">${top.map(p => esc(p.name)).join(' و ')}</b><br>` : `🏆 الفائز: <b class="win">${esc(rest[0].name)}</b><br>`) + G.players.map(p => `${esc(p.name)}: ${p.pts}`).join(' · ');
+    }
   } else {
-    $('overTitle').textContent = timeOut ? 'انتهى الوقت!' : 'انهار البرج!';
+    $('overTitle').textContent = G.endReason === 'win' ? '🎉 نجحت في تحدي اليوم!' : timeOut ? 'انتهى الوقت!' : 'انهار البرج!';
     $('final').textContent = `${G.points} نقطة · نقلت ${G.score} ${G.score === 1 ? 'قطعة' : 'قطع'}`;
   }
   $('overlay').classList.add('show');
@@ -809,7 +872,7 @@ function toast(text, color, sub = '') {
   if (sub) { const sm = document.createElement('small'); sm.textContent = sub; t.appendChild(sm); }
   t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), sub ? 2200 : 1500);
 }
-function nextTurn() { G.turn = (G.turn + 1) % G.players.length; startTimer(); setTimeout(announceTurn, 900); haptic('turn'); }
+function nextTurn() { G.turn = (G.turn + 1) % G.players.length; startTimer(); setTimeout(announceTurn, 900); haptic('turn'); setTimeout(maybeAI, 1000); }
 function announceTurn() { if (G.state !== 'over') toast(`دور ${cur().name}`, PCSS[G.turn]); }
 // ---------- feeling a block: real load reading, limited per turn ----------
 const PROBE = [['رخوة', '#3ccf8e', 0x2fd08a], ['نصف مشدودة', '#ffb340', 0xffa526], ['مشدودة', '#ff5a5a', 0xff3b3b]];
@@ -833,8 +896,48 @@ function feelSound(lvl) {                           // a loose block rattles hig
   const g = actx.createGain(); g.gain.value = [0.45, 0.4, 0.55][lvl]; src.connect(g); g.connect(master); src.start();
   if (lvl === 0) { const s2 = actx.createBufferSource(); s2.buffer = bank.wood[5]; s2.playbackRate.value = 1.3; const g2 = actx.createGain(); g2.gain.value = 0.25; s2.connect(g2); g2.connect(master); s2.start(actx.currentTime + 0.07); }
 }
+// ---------- records & unlockable looks (kept in this browser) ----------
+const RECS = { bestPoints: 0, bestBlocks: 0, tallest: 18, totalBlocks: 0, games: 0, dailyWins: 0, daily: {}, wood: 'natural', arms: 'white' };
+try { Object.assign(RECS, JSON.parse(localStorage.getItem('robo-records') || '{}')); } catch {}
+const saveRecs = () => { try { localStorage.setItem('robo-records', JSON.stringify(RECS)); } catch {} };
+const NEED = { totalBlocks: n => `انقل ${n} قطع إجمالاً`, bestPoints: n => `اجمع ${n} نقطة في لعبة واحدة`, games: n => `العب ${n} جولات`, tallest: n => `ابنِ برجاً من ${n} طابقاً`, dailyWins: n => `انجح في تحدي يوم واحد` };
+const WOOD_SKINS = { natural: { label: 'طبيعي' }, walnut: { label: 'جوز', need: ['totalBlocks', 10] }, painted: { label: 'ملوّن', need: ['totalBlocks', 25] }, ebony: { label: 'أبنوس', need: ['bestPoints', 300] } };
+const ARM_SKINS = { white: { label: 'أبيض', c: 0xeceef1, m: 0, r: 0.32 }, carbon: { label: 'كربون', c: 0x26292e, m: 0.2, r: 0.42, need: ['games', 3] },
+  orange: { label: 'برتقالي', c: 0xff7a1a, m: 0, r: 0.35, need: ['tallest', 20] }, gold: { label: 'ذهبي', c: 0xd9a93a, m: 1, r: 0.26, need: ['dailyWins', 1] } };
+const unlocked = sk => !sk.need || RECS[sk.need[0]] >= sk.need[1];
+function applyArmSkin() { const a = ARM_SKINS[RECS.arms] || ARM_SKINS.white; white.color.setHex(a.c); white.metalness = a.m; white.roughness = a.r; }
+function bumpRecords(fn) {
+  const before = [...Object.values(WOOD_SKINS), ...Object.values(ARM_SKINS)].filter(unlocked).length;
+  fn(RECS); saveRecs();
+  const all = [...Object.values(WOOD_SKINS), ...Object.values(ARM_SKINS)], now = all.filter(unlocked);
+  if (now.length > before) { const n = all.filter(sk => sk.need && unlocked(sk) && !sk.seen); n.forEach(sk => sk.seen = true); if (n.length) setTimeout(() => toast('🔓 فُتح مظهر جديد', '#ffd54a', n.map(x => x.label).join(' · ')), 2400); }
+}
+Object.values({ ...WOOD_SKINS, ...ARM_SKINS }).forEach(sk => sk.seen = unlocked(sk));
+function dailyConfig(d = new Date()) {
+  const key = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), r = rng(key);
+  const env = ['normal', 'normal', 'quake', 'wind', 'moon'][(r() * 5) | 0];
+  const layers = 14 + ((r() * 9) | 0), missing = (r() * 5) | 0, goal = 5 + ((r() * 5) | 0), time = 15 + ((r() * 3) | 0) * 5;
+  return { key, env, layers, missing, goal, time };
+}
+function drawMenuInfo() {
+  const c = dailyConfig(), best = RECS.daily[c.key];
+  $('dailyInfo').innerHTML = `برج من <b>${c.layers}</b> طابقاً · ${ENVS[c.env]}${c.missing ? ` · ${c.missing} قطع ناقصة` : ''} · ${c.time} ثانية للدور<br>الهدف: انقل <b>${c.goal}</b> قطع دون أن يسقط${best != null ? `<br>أفضل نتيجتك اليوم: ${best} نقطة` : ''}<br><small>نفس التحدي للجميع اليوم</small>`;
+  $('records').innerHTML = `أفضل نقاط: <b>${RECS.bestPoints}</b> · أعلى برج: <b>${RECS.tallest}</b> طابقاً · أكثر قطع: <b>${RECS.bestBlocks}</b> · تحديات ناجحة: <b>${RECS.dailyWins}</b>`;
+  const draw = (id, skins, key, apply) => {
+    $(id).innerHTML = '';
+    Object.entries(skins).forEach(([k, sk]) => {
+      const b = document.createElement('button'), ok = unlocked(sk);
+      b.textContent = (ok ? '' : '🔒 ') + sk.label; b.classList.toggle('on', RECS[key] === k); b.dataset.skin = k;
+      b.onclick = () => { if (!ok) { $('skinHint').textContent = `لفتح «${sk.label}»: ${NEED[sk.need[0]](sk.need[1])}`; return; }
+        RECS[key] = k; saveRecs(); apply(); drawMenuInfo(); $('skinHint').textContent = ''; };
+      $(id).appendChild(b);
+    });
+  };
+  draw('woodSkins', WOOD_SKINS, 'wood', () => { woodSkin = RECS.wood; blocks.forEach((b, i) => { if (b.kind === 'wood') { b.mesh.material.map = woodTexFor(woodSkin)[i % woodTexFor(woodSkin).length]; b.mesh.material.needsUpdate = true; } }); });
+  draw('armSkins', ARM_SKINS, 'arms', applyArmSkin);
+}
 // ---------- turn timer: shorter as the tower grows ----------
-function turnTime() { const { top } = towerInfo(); return Math.max(10, Math.round(25 - Math.max(0, top - 17) * 1.2)); }
+function turnTime() { const { top } = towerInfo(), base = G.mode === 'daily' ? G.daily.time : 25; return Math.max(8, Math.round(base - Math.max(0, top - (TOWER.layers - 1)) * 1.2)); }
 function startTimer() { G.timerMax = G.timeLeft = turnTime(); G.lastTick = 99; G.probes = 2; }
 function tickTimer(dt) {
   const running = G.state === 'idle' || G.state === 'approach' || G.state === 'ready';
@@ -857,10 +960,12 @@ function checkCollapse() {
   for (const b of blocks) {
     if (b.held) continue;
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(b));
-    if (Math.abs(up.y) < 0.93 || b.body.translation().y < b.restY - 0.17) { collapse(); return; }
+    if (Math.abs(up.y) < 0.93 || b.body.translation().y < b.restY - 0.17) { window.__why = { i: blocks.indexOf(b), layer: b.layer, kind: b.kind, y: +b.body.translation().y.toFixed(3), restY: +b.restY.toFixed(3), up: +up.y.toFixed(3), state: G.state, sel: blocks.indexOf(G.sel) }; collapse(); return; }
   }
 }
 function reset() {
+  if (G.mode === 'daily') { const c = G.daily; G.env = c.env; TOWER.layers = c.layers; TOWER.missing = c.missing; RAND = rng(c.key * 7 + 1); }
+  else { TOWER.layers = LAYERS; TOWER.missing = 0; RAND = () => Math.random(); }
   applyEnv();
   if (RP) { RP = null; document.body.classList.remove('replaying'); controls.enabled = true; }
   REC.length = 0; G.pendingReplay = null;
@@ -870,10 +975,11 @@ function reset() {
   buildTower();
   pusher.stop(); puller.stop();
   pusher.tip.copy(pusher.home); pusher.yaw = 0; puller.tip.copy(puller.home); puller.yaw = Math.PI; puller.grip = 0;
-  G.turn = 0; G.players.forEach(p => p.pts = 0); G.points = 0; G.endReason = null;
+  G.turn = multi() ? (G.session.round - 1) % G.players.length : 0;   // a different player opens each round
+  G.players.forEach(p => p.pts = 0); G.points = 0; G.endReason = null;
   buildScores(); startTimer();
   $('overlay').classList.remove('show'); ui();
-  if (multi()) announceTurn();
+  if (multi()) { announceTurn(); setTimeout(maybeAI, 1200); }
 }
 function buildScores() {
   document.body.classList.toggle('multi', multi());
@@ -883,32 +989,63 @@ function buildScores() {
     d.innerHTML = '<b>0</b><span></span>'; d.lastElementChild.textContent = p.name; $('scores').appendChild(d);
   });
 }
-function startGame(mode, players) {
+function startGame(mode, players, rounds = 1) {
   G.mode = mode; G.players = players.map(p => ({ ...p, pts: 0 }));
+  G.session = { rounds, round: 1, totals: players.map(() => 0) };
   $('menu').classList.remove('show'); reset();
 }
+function newSession() { G.session = { rounds: G.session.rounds, round: 1, totals: G.players.map(() => 0) }; reset(); }
 
-// ---------- auto play ----------
+// ---------- computer players ----------
+// easy: picks at random and ignores the warning signs; medium: feels once and backs off tight blocks;
+// expert: feels twice to find loose blocks, prefers low ones (more points) and keeps a steady hand
+const AI = {
+  // abort: tower drag at which it gives up; early: it tests the first few millimetres and backs off a tight block
+  easy:   { label: 'آلي سهل',  think: 1.6, probes: 0, abort: 0.4,  early: 0,    low: false },
+  medium: { label: 'آلي متوسط', think: 1.2, probes: 1, abort: 0.2,  early: 0.06, low: false },
+  expert: { label: 'آلي خبير', think: 0.9, probes: 2, abort: 0.14, early: 0.05, low: true },
+};
+const pickRandom = a => a[(Math.random() * a.length) | 0];
+async function aiTurn(level, keepGoing = () => true) {
+  const P = AI[level], gen = G.gen, tight = new Set();
+  const alive = () => G.gen === gen && G.state !== 'over' && keepGoing();
+  await wait(P.think); if (!alive()) return false;
+  for (let tries = 0; tries < 4 && alive() && G.state === 'idle'; tries++) {
+    const { layers } = towerInfo();
+    let cand = blocks.filter(b => canTake(b) && !tight.has(b) && (layers.get(b.layer) || []).length === 3);
+    if (!cand.length) cand = blocks.filter(b => canTake(b) && !tight.has(b));
+    if (!cand.length) return false;
+    if (P.low) { cand.sort((x, y) => x.layer - y.layer); cand = cand.slice(0, Math.max(3, cand.length >> 1)); }
+    let b = pickRandom(cand);
+    // feel before committing
+    while (G.probes > 0 && P.probes - (2 - G.probes) > 0 && alive()) {
+      probe(b); await wait(0.9);
+      if (b.probed === 0 || (level === 'medium' && b.probed === 1)) break;
+      tight.add(b); const rest = cand.filter(x => !tight.has(x)); if (!rest.length) break; b = pickRandom(rest);
+    }
+    if (!alive()) return false;
+    await select(b); if (!alive() || G.state !== 'ready') return false;
+    await wait(0.3);
+    G.pushHeld = true;
+    // a block it has felt as loose is trusted; an unknown one is tested in the first few millimetres
+    const trusted = b.probed === 0, abort = trusted ? Math.max(P.abort, 0.3) : P.abort, early = trusted ? 0 : P.early;
+    while (alive() && G.state === 'ready' && !canExtract() && G.pushD < PUSH_MAX && G.shake < abort && !(early && G.pushD < 0.2 && G.shake > early)) await wait(0.02);
+    G.pushHeld = false;
+    if (!alive() || G.state !== 'ready') return false;
+    if (!canExtract()) { tight.add(b); highlight(b, false); G.sel = null; G.state = 'idle'; ui(); await wait(0.5); continue; }
+    await wait(0.2); await extract(); return true;
+  }
+  return false;
+}
+function maybeAI() { const p = cur(); if (p?.ai && G.state === 'idle') aiTurn(p.ai); }
+// solo "auto" button: the computer keeps playing your blocks
 async function autoLoop() {
-  const tight = new Set();
   while (G.auto && G.state !== 'over') {
     if (G.state !== 'idle') { await wait(0.3); continue; }
-    const { layers } = towerInfo();
-    const cand = blocks.filter(b => canTake(b) && !tight.has(b) && (layers.get(layerOf(b)) || []).length === 3);
-    if (!cand.length) { G.auto = false; ui(); break; }
-    const b = cand[(Math.random() * cand.length) | 0];
-    await select(b);
-    if (!G.auto || G.state !== 'ready') break;
-    G.pushHeld = true;
-    while (G.auto && G.state === 'ready' && !canExtract() && G.pushD < PUSH_MAX && G.shake < 0.1) await wait(0.02);
-    G.pushHeld = false;
-    if (!G.auto || G.state !== 'ready') break;
-    if (!canExtract()) { tight.add(G.sel); highlight(G.sel, false); G.sel = null; G.state = 'idle'; ui(); continue; }
-    tight.clear();
-    await wait(0.25);
-    await extract();
+    const ok = await aiTurn('medium', () => G.auto);
+    if (!ok && G.state === 'idle') { await wait(0.3); if (!blocks.some(canTake)) break; }
   }
-  ui();
+  G.auto = false; ui();
 }
 
 // ---------- environments ----------
@@ -1037,8 +1174,9 @@ function ui() {
   $('score').textContent = G.points;
   const { top } = blocks.length ? towerInfo() : { top: 17 }; $('floors').textContent = top + 1;
   const st = G.state, ce = canExtract();
-  $('push').disabled = !(st === 'ready') || G.auto;
-  $('extract').disabled = !ce || G.auto; $('extract').classList.toggle('ready', ce && !G.auto);
+  const human = humanTurn() && !G.auto;
+  $('push').disabled = !(st === 'ready') || !human;
+  $('extract').disabled = !ce || !human; $('extract').classList.toggle('ready', ce && human);
   $('auto').hidden = multi();
   $('auto').classList.toggle('on', G.auto); $('auto').textContent = G.auto ? 'إيقاف' : 'تلقائي';
   const msg = {
@@ -1048,9 +1186,9 @@ function ui() {
     extracting: 'الذراع اليمنى تمسك القطعة وتسحبها…',
     placing: 'نقل القطعة ووضعها أعلى البرج…',
     settling: 'انتظار استقرار البرج…',
-    over: G.endReason === 'time' ? 'انتهى الوقت!' : 'انهار البرج!'
+    over: G.endReason === 'win' ? 'نجحت في التحدي!' : G.endReason === 'time' ? 'انتهى الوقت!' : 'انهار البرج!'
   }[st];
-  $('status').textContent = (multi() && st !== 'over' ? `${cur().name}: ` : '') + msg;
+  $('status').textContent = multi() && st !== 'over' && !humanTurn() && (st === 'idle' || st === 'approach' || st === 'ready') ? `🤖 ${cur().name} يلعب…` : (multi() && st !== 'over' ? `${cur().name}: ` : '') + msg;
   const stepOn = { idle: 'select', approach: 'select', ready: ce ? 'pull' : 'push', extracting: 'pull', placing: 'place', settling: 'place' }[st];
   document.querySelectorAll('.steps i').forEach(i => i.classList.toggle('on', i.dataset.s === stepOn));
 }
@@ -1069,24 +1207,54 @@ function measureShake() {
 }
 
 const pushBtn = $('push');
-const pushOn = e => { e.preventDefault(); initAudio(); if (G.state === 'ready' && !G.auto) { G.pushHeld = true; pushBtn.classList.add('held'); if (G.sel) G.sel.body.wakeUp(); } };
+const pushOn = e => { e.preventDefault(); initAudio(); if (G.state === 'ready' && !G.auto && humanTurn()) { G.pushHeld = true; pushBtn.classList.add('held'); if (G.sel) G.sel.body.wakeUp(); } };
 const pushOff = () => { G.pushHeld = false; pushBtn.classList.remove('held'); ui(); };
 pushBtn.addEventListener('pointerdown', pushOn);
 ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => pushBtn.addEventListener(ev, pushOff));
-addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat) pushOn(e); if (e.code === 'Enter') extract(); });
+addEventListener('keydown', e => { if (e.target.closest('input,select')) return; if (e.code === 'Space' && !e.repeat) pushOn(e); if (e.code === 'Enter' && humanTurn()) extract(); });
 addEventListener('keyup', e => { if (e.code === 'Space') pushOff(); });
 $('extract').onclick = () => { initAudio(); extract(); };
 $('auto').onclick = () => { initAudio(); if (G.state === 'over') return; G.auto = !G.auto; ui(); if (G.auto) autoLoop(); };
-$('reset').onclick = reset; $('again').onclick = reset;
-$('toMenu').onclick = () => { $('overlay').classList.remove('show'); $('menu').classList.add('show'); };
+$('reset').onclick = () => multi() ? newSession() : reset(); $('again').onclick = () => multi() ? newSession() : reset();
+$('nextRound').onclick = () => { G.session.round++; reset(); };
+$('toMenu').onclick = () => { $('overlay').classList.remove('show'); if (G.mode === 'daily' && G.envBefore) G.env = G.envBefore; document.querySelectorAll('#envs button').forEach(x => x.classList.toggle('on', x.dataset.env === G.env)); drawMenuInfo(); $('menu').classList.add('show'); };
 Object.entries(ENVS).forEach(([k, label]) => {
   const b = document.createElement('button'); b.textContent = label; b.dataset.env = k; b.classList.toggle('on', k === G.env);
   b.onclick = () => { G.env = k; document.querySelectorAll('#envs button').forEach(x => x.classList.toggle('on', x === b)); };
   $('envs').appendChild(b);
 });
 $('m1').onclick = () => { initAudio(); startGame('solo', [{ name: 'أنت' }]); };
-$('m2').onclick = () => { $('menu').classList.add('duo'); $('n1').focus(); };
-$('startDuo').onclick = () => { initAudio(); startGame('match', [{ name: $('n1').value.trim() || 'اللاعب ١' }, { name: $('n2').value.trim() || 'اللاعب ٢' }]); };
+$('startDaily').onclick = () => { initAudio(); G.envBefore = G.env; G.daily = dailyConfig(); startGame('daily', [{ name: 'أنت' }]); };
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.card.menu section').forEach(sec => sec.hidden = sec.dataset.panel !== b.dataset.tab);
+});
+let roundsSel = 1;
+document.querySelectorAll('#rounds button').forEach(b => b.onclick = () => { roundsSel = +b.dataset.r; document.querySelectorAll('#rounds button').forEach(x => x.classList.toggle('on', x === b)); });
+const DIGITS = ['١', '٢', '٣', '٤'];
+const roster = [{ name: 'اللاعب ١', ai: '' }, { name: 'اللاعب ٢', ai: '' }];
+function drawRoster() {
+  $('plist').innerHTML = '';
+  roster.forEach((r, i) => {
+    const row = document.createElement('div'); row.className = 'prow'; row.style.setProperty('--pc', PCSS[i]);
+    const dot = document.createElement('i');
+    const inp = document.createElement('input'); inp.maxLength = 14; inp.value = r.name; inp.id = 'pn' + i; inp.setAttribute('aria-label', 'اسم اللاعب ' + DIGITS[i]);
+    inp.oninput = () => r.name = inp.value;
+    const sel = document.createElement('select'); sel.id = 'pt' + i; sel.setAttribute('aria-label', 'نوع اللاعب');
+    [['', 'إنسان'], ...Object.entries(AI).map(([k, v]) => [k, v.label])].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); });
+    sel.value = r.ai; sel.onchange = () => { r.ai = sel.value; if (r.ai && /^اللاعب/.test(r.name)) { r.name = AI[r.ai].label; inp.value = r.name; } };
+    const del = document.createElement('button'); del.textContent = '✕'; del.title = 'حذف'; del.disabled = roster.length <= 2; del.onclick = () => { roster.splice(i, 1); drawRoster(); };
+    row.append(dot, inp, sel, del); $('plist').appendChild(row);
+  });
+  $('addP').hidden = roster.length >= 4;
+}
+$('addP').onclick = () => { roster.push({ name: 'اللاعب ' + DIGITS[roster.length], ai: '' }); drawRoster(); };
+drawRoster();
+woodSkin = RECS.wood; applyArmSkin(); drawMenuInfo();
+$('startMatch').onclick = () => {
+  initAudio();
+  startGame('match', roster.map((r, i) => ({ name: r.name.trim() || ('اللاعب ' + DIGITS[i]), ai: r.ai || null })), roundsSel);
+};
 $('mute').onclick = () => { initAudio(); muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; if (master) master.gain.value = muted ? 0 : 1; };
 
 // ---------- slow-motion replay of the last seconds ----------
@@ -1171,7 +1339,7 @@ cv.addEventListener('pointerdown', e => {
   if (pointers.size > 1) { if (gesture) stopPress(gesture); if (gesture?.mode === 'drag') endDrag(false); gesture = { mode: 'camera' }; toFree(); return; }
   const b = pick(e.clientX, e.clientY);
   gesture = { id: e.pointerId, x0: e.clientX, y0: e.clientY, b, mode: 'pending', mouse: e.pointerType === 'mouse' };
-  if (b && b === G.sel && G.state === 'ready' && !G.auto) startDrag(gesture);
+  if (b && b === G.sel && G.state === 'ready' && !G.auto && humanTurn()) startDrag(gesture);
   else if (b && !G.auto && humanTurn() && (G.state === 'idle' || G.state === 'ready')) startPress(gesture);
 });
 cv.addEventListener('pointermove', e => {
@@ -1194,7 +1362,7 @@ function pointerEnd(e) {
   if (g.mode === 'drag') { endDrag(e.type === 'pointerup'); return; }
   if (g.mode !== 'pending' || e.type !== 'pointerup') return;
   // a tap
-  if (G.auto || !(G.state === 'idle' || G.state === 'ready')) return;
+  if (G.auto || !humanTurn() || !(G.state === 'idle' || G.state === 'ready')) return;
   const b = g.b; if (!b || b === G.sel) return;
   if (!canTake(b)) { $('status').textContent = 'لا يمكن أخذ قطعة من الطابقين العلويين'; return; }
   select(b);
@@ -1253,7 +1421,7 @@ resize();
 camera.position.copy(camAnim ? camAnim.p1 : camera.position); if (camAnim) { controls.target.copy(camAnim.t1); camAnim = null; }
 ui();
 $('loading').remove();
-window.__game = { G, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
+window.__game = { G, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
 requestAnimationFrame(frame);
 </script>
 <script>
