@@ -77,7 +77,9 @@
   #toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
   #final b.win{color:var(--ok)}
   #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);background:var(--bg);font-size:15px}
-  #mute{pointer-events:auto;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;width:40px;height:40px;font-size:18px;cursor:pointer}
+  #vibe.off{opacity:.35}
+  @media (max-width:460px){ .brand small{display:none} body.duo .stat{display:none} .stats{gap:6px} }
+  #vibe,#mute{pointer-events:auto;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;width:40px;height:40px;font-size:18px;cursor:pointer}
 </style>
 <script type="importmap">
 {"imports":{
@@ -99,6 +101,7 @@
     <div class="score2"><div class="pscore" id="ps1"><b>0</b><span>اللاعب ١</span></div><div class="pscore" id="ps2"><b>0</b><span>اللاعب ٢</span></div></div>
     <div class="stat"><b id="floors">18</b><span>الطوابق</span></div>
     <button id="mute" title="الصوت">🔊</button>
+    <button id="vibe" class="iconbtn" title="الاهتزاز">📳</button>
   </div>
 </header>
 <div class="steps"><i data-s="select">اختر</i>·<i data-s="push">ادفع</i>·<i data-s="pull">اسحب</i>·<i data-s="place">ضع</i></div>
@@ -453,33 +456,133 @@ function setKinematic(b, on) {
 }
 const wakeAll = () => blocks.forEach(b => b.body.wakeUp());
 
-// ---------- audio ----------
-let actx = null, muted = false, servo = null, lastClack = 0;
+// ---------- audio: synthesised hardwood ----------
+// Impacts use modal synthesis: a beech block rings at a few inharmonic modes (free-free bar ratios
+// 1 : 2.76 : 5.40) that die out within tens of milliseconds, on top of a short contact click.
+let actx = null, master = null, muted = false, servo = null, slide = null;
+const bank = { wood: [], table: [] }, AS = { impacts: 0, creaks: 0, slide: 0 };
+let lastHit = 0, lastCreak = 0;
+function synth(dur, modes, click, seed) {
+  const sr = actx.sampleRate, n = Math.ceil(sr * dur), buf = actx.createBuffer(1, n, sr), d = buf.getChannelData(0), r = rng(seed);
+  const ph = modes.map(() => r() * 6.28);
+  let lp = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr; let v = 0;
+    modes.forEach((m, k) => { v += m.a * Math.exp(-t / m.d) * Math.sin(2 * Math.PI * m.f * t + ph[k]); });
+    const nz = r() * 2 - 1; lp += (nz - lp) * click.tone;              // filtered noise burst = contact click
+    v += click.a * lp * Math.exp(-t / click.d);
+    d[i] = v * Math.min(1, i / (sr * 0.0004));                         // 0.4 ms attack, no digital pop
+  }
+  let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(d[i])); for (let i = 0; i < n; i++) d[i] /= pk;
+  return buf;
+}
+function buildBank() {
+  for (let k = 0; k < 8; k++) {                      // block on block: bright, short "tok"
+    const r = rng(900 + k), f = 1550 + r() * 1100;
+    bank.wood.push(synth(0.16, [
+      { f, a: 1, d: 0.032 }, { f: f * 2.756, a: 0.42, d: 0.016 }, { f: f * 5.404, a: 0.16, d: 0.008 },
+      { f: 380 + r() * 260, a: 0.35, d: 0.022 }      // the stack/table behind it
+    ], { a: 0.9, d: 0.0025, tone: 0.55 }, 31 + k));
+  }
+  for (let k = 0; k < 4; k++) {                      // block on the table top: duller, lower knock
+    const r = rng(500 + k), f = 150 + r() * 90;
+    bank.table.push(synth(0.3, [
+      { f, a: 1, d: 0.075 }, { f: f * 2.3, a: 0.5, d: 0.04 }, { f: 1300 + r() * 600, a: 0.3, d: 0.014 }
+    ], { a: 0.7, d: 0.004, tone: 0.3 }, 77 + k));
+  }
+}
 function initAudio() {
-  if (actx) return; try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+  const comp = actx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
+  master = actx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(comp); comp.connect(actx.destination);
+  buildBank();
+  // servo hum of the arms
   const o = actx.createOscillator(), o2 = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
   o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = 110; o2.frequency.value = 220.5; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 2; g.gain.value = 0;
-  o.connect(f); o2.connect(f); f.connect(g); g.connect(actx.destination); o.start(); o2.start(); servo = { o, o2, g, f };
+  o.connect(f); o2.connect(f); f.connect(g); g.connect(master); o.start(); o2.start(); servo = { o, o2, g, f };
+  // wood-on-wood friction: looping noise through a moving band-pass, loudness follows sliding speed
+  const nb = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate), nd = nb.getChannelData(0), r = rng(4242);
+  let b0 = 0; for (let i = 0; i < nd.length; i++) { b0 = 0.97 * b0 + (r() * 2 - 1) * 0.3; nd[i] = b0 + (r() * 2 - 1) * 0.25; }
+  const src = actx.createBufferSource(); src.buffer = nb; src.loop = true;
+  const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 1.2;
+  const sg = actx.createGain(); sg.gain.value = 0; src.connect(bp); bp.connect(sg); sg.connect(master); src.start();
+  slide = { bp, g: sg };
 }
-function clack(v) {
-  if (!actx || muted) return; const now = actx.currentTime; if (now - lastClack < 0.035) return; lastClack = now;
-  const dur = 0.07, buf = actx.createBuffer(1, actx.sampleRate * dur, actx.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (actx.sampleRate * 0.012));
-  const src = actx.createBufferSource(), bp = actx.createBiquadFilter(), g = actx.createGain();
-  src.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = 1400 + Math.random() * 900; bp.Q.value = 4;
-  g.gain.value = Math.min(0.9, v * 0.12); src.connect(bp); bp.connect(g); g.connect(actx.destination); src.start();
+function hit(v, pos, onTable) {
+  if (!actx || muted) return;
+  const now = actx.currentTime; if (now - lastHit < 0.012) return; lastHit = now; AS.impacts++;
+  const list = onTable ? bank.table : bank.wood, src = actx.createBufferSource();
+  src.buffer = list[(Math.random() * list.length) | 0]; src.playbackRate.value = 0.92 + Math.random() * 0.16;
+  const g = actx.createGain(); g.gain.value = Math.min(1, Math.pow(v / 10, 1.3)) * (onTable ? 1 : 0.8);
+  const pan = actx.createStereoPanner ? actx.createStereoPanner() : null;
+  src.connect(g);
+  if (pan) { pan.pan.value = THREE.MathUtils.clamp(pos.x / 5, -1, 1); g.connect(pan); pan.connect(master); } else g.connect(master);
+  src.start();
 }
-function impacts() { // wood "clack" when a block suddenly stops
-  for (const b of blocks) { const v = b.body.linvel(), sp = Math.hypot(v.x, v.y, v.z); if (b.v - sp > 6) clack((b.v - sp) / 6); b.v = sp; }
+function creak(amount) {                              // low wooden groan of a swaying stack
+  if (!actx || muted) return; AS.creaks++;
+  const t = actx.currentTime, dur = 0.25 + Math.random() * 0.35;
+  const src = actx.createBufferSource(); src.buffer = bank.table[0]; src.loop = true; src.playbackRate.value = 0.35 + Math.random() * 0.2;
+  const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 260 + Math.random() * 200; bp.Q.value = 8;
+  const am = actx.createOscillator(), amg = actx.createGain(), g = actx.createGain();
+  am.frequency.value = 18 + Math.random() * 22; amg.gain.value = 0.5; am.connect(amg); amg.connect(g.gain);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(Math.min(0.5, amount), t + 0.05); g.gain.linearRampToValueAtTime(0, t + dur);
+  src.connect(bp); bp.connect(g); g.connect(master); src.start(t); src.stop(t + dur); am.start(t); am.stop(t + dur);
 }
-function servoTick() {
-  if (!servo) return; const s = muted ? 0 : Math.min(1, (pusher.speed + puller.speed) / 3);
-  servo.g.gain.setTargetAtTime(s * 0.035, actx.currentTime, 0.05);
-  servo.o.frequency.setTargetAtTime(90 + s * 70, actx.currentTime, 0.05); servo.o2.frequency.setTargetAtTime(181 + s * 140, actx.currentTime, 0.05);
+// blocks: sudden loss of speed = an impact.
+function impacts() {
+  for (const b of blocks) {
+    const v = b.body.linvel(), sp = Math.hypot(v.x, v.y, v.z), drop = b.v - sp;
+    if (drop > 1.6 && !b.held) { const t = b.body.translation(); hit(drop, t, t.y < b.h * 0.75 && (b.layer > 0 || Math.hypot(t.x, t.z) > 1.2)); }
+    b.v = sp;
+  }
+}
+// tower sway = how far blocks actually travelled in the last quarter second (contact jitter cancels out)
+let swayT0 = 0, swayPos = null;
+function measureSway() {
+  const swayT = G.simT - swayT0; if (swayT < 0.25 && swayT >= 0) return;
+  const pos = blocks.map(b => b.body.translation());
+  let m = 0;
+  if (swayPos && swayPos.length === pos.length) blocks.forEach((b, i) => { if (b === G.sel || b.held) return; m = Math.max(m, Math.hypot(pos[i].x - swayPos[i].x, pos[i].z - swayPos[i].z) / swayT); });
+  G.sway = swayT > 0 ? m : 0; swayPos = pos; swayT0 = G.simT;
+}
+function audioTick() {
+  if (!servo) return;
+  const now = actx.currentTime, s = muted ? 0 : Math.min(1, (pusher.speed + puller.speed) / 3);
+  servo.g.gain.setTargetAtTime(s * 0.03, now, 0.05);
+  servo.o.frequency.setTargetAtTime(90 + s * 70, now, 0.05); servo.o2.frequency.setTargetAtTime(181 + s * 140, now, 0.05);
+  // sliding: the pushed block, or the held block being drawn out of the tower
+  let sp = 0;
+  if (G.sel && (G.state === 'ready' || G.state === 'extracting')) { const v = G.sel.body.linvel(); sp = Math.hypot(v.x, v.z); if (G.held) sp = Math.min(sp, puller.speed); }
+  const inTower = G.sel && Math.hypot(G.sel.body.translation().x, G.sel.body.translation().z) < 1.6;
+  const lvl = muted || !inTower ? 0 : Math.min(0.32, sp * 0.55) * (0.75 + Math.random() * 0.5);
+  AS.slide = Math.max(AS.slide, lvl);
+  slide.g.gain.setTargetAtTime(lvl, now, 0.03); slide.bp.frequency.setTargetAtTime(700 + sp * 900, now, 0.05);
+  const strain = Math.max(G.sway, (G.state === 'ready' || G.state === 'extracting') && G.shake > 0.1 ? G.shake : 0);
+  if (strain > 0.4 && now - lastCreak > 0.6 && Math.random() < 0.3) { lastCreak = now; creak(strain * 0.5); }
 }
 
+// ---------- vibration (phones that support it) + camera shake fallback ----------
+let vibeOn = true; try { vibeOn = localStorage.getItem('robo-vibe') !== '0'; } catch {}
+const canVibrate = typeof navigator.vibrate === 'function';
+let lastBuzz = 0, camShake = 0;
+function buzz(p) { if (vibeOn && canVibrate) { try { navigator.vibrate(p); } catch {} } }
+function haptic(kind, amt = 0) {
+  const now = performance.now();
+  if (kind === 'grab') buzz(12);
+  else if (kind === 'turn') buzz([20, 60, 20]);
+  else if (kind === 'collapse') { buzz([120, 60, 260, 80, 420]); camShake = 0.35; }
+  else if (kind === 'sway') {
+    camShake = Math.max(camShake, Math.min(0.12, amt * 0.15));
+    if (now - lastBuzz > 140) { lastBuzz = now; buzz(Math.round(Math.min(70, 12 + amt * 90))); }
+  }
+}
+$('vibe').onclick = () => { vibeOn = !vibeOn; $('vibe').classList.toggle('off', !vibeOn); try { localStorage.setItem('robo-vibe', vibeOn ? '1' : '0'); } catch {} if (vibeOn) buzz(25); };
+$('vibe').classList.toggle('off', !vibeOn);
+
 // ---------- game state ----------
-const G = { mode: 'solo', turn: 0, names: ['اللاعب ١', 'اللاعب ٢'], pts: [0, 0], dragTarget: null, shake: 0, snap: null, state: 'idle', sel: null, gen: 0, score: 0, pushHeld: false, pushD: 0, pushStart: null, startPos: null, axis: null,
+const G = { sway: 0, mode: 'solo', turn: 0, names: ['اللاعب ١', 'اللاعب ٢'], pts: [0, 0], dragTarget: null, shake: 0, snap: null, state: 'idle', sel: null, gen: 0, score: 0, pushHeld: false, pushD: 0, pushStart: null, startPos: null, axis: null,
   held: null, heldLocalP: null, heldLocalQ: null, align: 0, alignP: null, alignQ: null, auto: false, simT: 0, graceT: 0.3 };
 const PCOL = [new THREE.Color(0x2b6bff), new THREE.Color(0xff7a1a)];
 function highlight(b, on) { if (!b) return; b.mesh.material.emissive = on ? PCOL[G.mode === 'duo' ? G.turn : 0] : new THREE.Color(0); b.mesh.material.emissiveIntensity = on ? 0.28 : 0; }
@@ -563,6 +666,7 @@ function collapse() {
   G.state = 'over'; G.auto = false; G.pushHeld = false; setPusher(false);
   if (G.held) { setKinematic(G.held, false); G.held.held = false; G.held = null; }
   if (G.sel) highlight(G.sel, false);
+  haptic('collapse');
   wakeAll(); pusher.go(pusher.home, 0, 0, 1.2); puller.go(puller.home, Math.PI, 0, 1.2);
   ui();
   const gen = G.gen;
@@ -584,7 +688,7 @@ function toast(text, color) {
   const t = $('toast'); t.textContent = text; t.style.borderColor = color; t.style.color = color;
   t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 1500);
 }
-function nextTurn() { G.turn = 1 - G.turn; announceTurn(); }
+function nextTurn() { G.turn = 1 - G.turn; announceTurn(); haptic('turn'); }
 function announceTurn() { toast(`دور ${G.names[G.turn]}`, G.turn ? 'var(--p2)' : 'var(--p1)'); }
 function checkCollapse() {
   if (G.state === 'over' || G.simT < G.graceT) return;
@@ -746,7 +850,7 @@ $('toMenu').onclick = () => { $('overlay').classList.remove('show'); $('menu').c
 $('m1').onclick = () => { initAudio(); startGame('solo'); };
 $('m2').onclick = () => { $('menu').classList.add('duo'); $('n1').focus(); };
 $('startDuo').onclick = () => { initAudio(); startGame('duo'); };
-$('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; };
+$('mute').onclick = () => { initAudio(); muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; if (master) master.gain.value = muted ? 0 : 1; };
 
 // ---------- touch & mouse gestures ----------
 // one finger: tap a block to choose it, then drag that block to push it out.
@@ -767,7 +871,7 @@ function startDrag(g) {
   if (len < 12) s.set(0, 1); else s.divideScalar(len);       // axis pointing at the camera: drag down
   // ~150 px of finger travel per unit of push, whatever the zoom, so it feels the same on every screen
   Object.assign(g, { mode: 'drag', dir: s, ppu: 150, d0: G.pushD });
-  controls.enabled = false; G.dragTarget = G.pushD; if (G.sel) G.sel.body.wakeUp();
+  controls.enabled = false; G.dragTarget = G.pushD; if (G.sel) G.sel.body.wakeUp(); haptic('grab');
 }
 function endDrag(release) {
   controls.enabled = true; G.dragTarget = null; ui();
@@ -815,7 +919,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; acc += dt;
   let n = 0; while (acc >= STEP && n < 8) { substep(STEP); acc -= STEP; n++; } if (n >= 8) acc = 0;
   for (const b of blocks) { b.mesh.position.copy(b.body.translation()); b.mesh.quaternion.copy(b.body.rotation()); }
-  impacts(); measureShake();
+  impacts(); measureShake(); measureSway();
   pusher.solve(); puller.solve();
   checkCollapse();
   if (camAnim) {
@@ -824,8 +928,20 @@ function frame(now) {
     if (camAnim.k >= 1) camAnim = null;
   }
   controls.update();
-  if ((uiT += dt) > 0.1) { uiT = 0; meter(); if (G.state === 'ready') ui(); servoTick(); }
+  if ((uiT += dt) > 0.1) { uiT = 0; meter(); if (G.state === 'ready') ui(); }
+  audioTick();
+  // haptics: the tower moving with your finger (tight block), or swaying on its own
+  if (G.state !== 'over' && G.simT > 1) {
+    const growing = G.shake - (G.lastShake || 0) > 0.004;
+    if ((G.state === 'ready' || G.state === 'extracting') && G.shake > 0.08 && growing) { haptic('sway', G.shake * 1.6); G.lastShake = G.shake; }
+    else if (G.sway > 0.35) haptic('sway', G.sway);
+    if (G.state !== 'ready' && G.state !== 'extracting') G.lastShake = 0;
+  }
+  // camera shake: felt even where the phone cannot vibrate
+  let shk = null;
+  if (camShake > 0.002) { shk = new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5) * 0.6, (Math.random() - 0.5)).multiplyScalar(camShake); camera.position.add(shk); camShake *= Math.pow(0.02, dt); }
   renderer.render(scene, camera);
+  if (shk) camera.position.sub(shk);
   requestAnimationFrame(frame);
 }
 function toFree() { camAnim = null; if (view !== 'free') { view = 'free'; document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === 'free')); } }
@@ -835,7 +951,7 @@ resize();
 camera.position.copy(camAnim ? camAnim.p1 : camera.position); if (camAnim) { controls.target.copy(camAnim.t1); camAnim = null; }
 ui();
 $('loading').remove();
-window.__game = { G, pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
+window.__game = { G, AS,  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
 requestAnimationFrame(frame);
 </script>
 <script>
