@@ -266,6 +266,7 @@ function woodTexture(seed, skin = 'natural') {
   let h = 30 + r() * 7, s = 42 + r() * 14, l = 70 + r() * 9;
   if (skin === 'walnut') { h = 24 + r() * 8; s = 26 + r() * 10; l = 21 + r() * 8; }
   if (skin === 'painted') { h = r() * 360; s = 48 + r() * 14; l = 62 + r() * 8; }
+  if (skin === 'colors') { [h, s, l] = BLOCK_COLORS[seed % BLOCK_COLORS.length]; h += (r() - 0.5) * 4; l += (r() - 0.5) * 4; }
   if (skin === 'ebony') { h = 25 + r() * 10; s = 8 + r() * 6; l = 11 + r() * 5; }
   const lineL = d => skin === 'ebony' ? l + 6 + d * 10 : Math.max(4, l - 16 - d * 22);
   const grad = g.createLinearGradient(0, 0, 0, 256);
@@ -284,9 +285,12 @@ function woodTexture(seed, skin = 'natural') {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
 }
 const TEX = {};
-const woodTexFor = skin => TEX[skin] ||= Array.from({ length: skin === 'painted' ? 16 : 10 }, (_, i) => woodTexture(1234 + i * 77, skin));
-let woodSkin = 'natural';
-const woodMat = i => new THREE.MeshPhysicalMaterial({ map: woodTexFor(woodSkin)[i % woodTexFor(woodSkin).length], roughness: 0.58, metalness: 0, clearcoat: 0.12, clearcoatRoughness: 0.55, sheen: 0.2, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xfff0d8) });
+// lacquered colours: coral red, orange, yellow, mint, blue, violet, pink (hue, saturation, lightness)
+const BLOCK_COLORS = [[2, 84, 46], [26, 95, 48], [45, 96, 50], [152, 64, 36], [206, 84, 42], [262, 72, 52], [334, 82, 52]];
+const woodTexFor = skin => TEX[skin] ||= Array.from({ length: skin === 'painted' ? 16 : skin === 'colors' ? 14 : 10 },
+  (_, i) => woodTexture(skin === 'colors' ? i : 1234 + i * 77, skin));
+let woodSkin = 'colors';
+const woodMat = i => new THREE.MeshPhysicalMaterial({ map: woodTexFor(woodSkin)[i % woodTexFor(woodSkin).length], roughness: woodSkin === 'colors' ? 0.4 : 0.58, metalness: 0, clearcoat: woodSkin === 'colors' ? 0.55 : 0.12, clearcoatRoughness: 0.55, sheen: 0.2, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xfff0d8) });
 
 // ---------- blocks ----------
 const blockGeo = new RoundedBoxGeometry(L, H, W, 3, 0.022);
@@ -303,12 +307,13 @@ const KINDS = {
 };
 function addBlock(x, y, z, rotY, h = H, layer = 0, kind = 'wood') {
   const K = KINDS[kind];
-  const mesh = new THREE.Mesh(blockGeo, K.mat ? K.mat() : woodMat((Math.random() * 1000) | 0));
+  const ti = (Math.random() * 1000) | 0;
+  const mesh = new THREE.Mesh(blockGeo, K.mat ? K.mat() : woodMat(ti));
   mesh.castShadow = mesh.receiveShadow = true; mesh.scale.y = h / H; scene.add(mesh);
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(q).setLinearDamping(0.05).setAngularDamping(0.1));
   const col = world.createCollider(RAPIER.ColliderDesc.cuboid(L / 2, h / 2, W / 2).setDensity(K.density).setFriction(K.mu).setRestitution(0.02), body);
-  const b = { mesh, body, col, h, layer, kind, mu: K.mu, restY: y, held: false, v: 0 }; mesh.userData.b = b; blocks.push(b); return b;
+  const b = { mesh, body, col, h, layer, kind, ti, mu: K.mu, restY: y, held: false, v: 0 }; mesh.userData.b = b; blocks.push(b); return b;
 }
 function buildTower() {
   const NL = TOWER.layers;
@@ -341,6 +346,17 @@ function buildTower() {
   blocks.forEach(b => { b.body.setLinearDamping(20); b.body.setAngularDamping(20); });
   for (let k = 0; k < 240; k++) world.step();
   blocks.forEach(b => { b.body.setLinearDamping(0.05); b.body.setAngularDamping(0.1); b.restY = b.body.translation().y; });
+  // three different colours in every layer, so neighbours never match
+  for (let i = 0; i < NL; i++) {
+    const pal = [0, 1, 2, 3, 4, 5, 6].sort(() => Math.random() - 0.5);
+    blocks.filter(b => b.layer === i).forEach((b, k) => { b.ti = pal[k] + 7 * ((Math.random() * 2) | 0); });
+  }
+  paintBlocks();
+}
+function paintBlocks() {
+  const tex = woodTexFor(woodSkin), lac = woodSkin === 'colors';
+  blocks.forEach(b => { if (b.kind !== 'wood') return; const m = b.mesh.material;
+    m.map = tex[b.ti % tex.length]; m.roughness = lac ? 0.4 : 0.58; m.clearcoat = lac ? 0.55 : 0.12; m.needsUpdate = true; });
 }
 const quatOf = b => { const r = b.body.rotation(); return new THREE.Quaternion(r.x, r.y, r.z, r.w); };
 const isAxisX = b => { const v = new THREE.Vector3(1, 0, 0).applyQuaternion(quatOf(b)); return Math.abs(v.x) > Math.abs(v.z); };
@@ -952,11 +968,11 @@ function feelSound(lvl) {                           // a loose block rattles hig
   if (lvl === 0) { const s2 = actx.createBufferSource(); s2.buffer = bank.wood[5]; s2.playbackRate.value = 1.3; const g2 = actx.createGain(); g2.gain.value = 0.25; s2.connect(g2); g2.connect(master); s2.start(actx.currentTime + 0.07); }
 }
 // ---------- records & unlockable looks (kept in this browser) ----------
-const RECS = { bestPoints: 0, bestBlocks: 0, tallest: 18, totalBlocks: 0, games: 0, dailyWins: 0, daily: {}, wood: 'natural', arms: 'white' };
+const RECS = { bestPoints: 0, bestBlocks: 0, tallest: 18, totalBlocks: 0, games: 0, dailyWins: 0, daily: {}, wood: 'colors', arms: 'white' };
 try { Object.assign(RECS, JSON.parse(localStorage.getItem('robo-records') || '{}')); } catch {}
 const saveRecs = () => { try { localStorage.setItem('robo-records', JSON.stringify(RECS)); } catch {} };
 const NEED = { totalBlocks: n => `انقل ${n} قطع إجمالاً`, bestPoints: n => `اجمع ${n} نقطة في لعبة واحدة`, games: n => `العب ${n} جولات`, tallest: n => `ابنِ برجاً من ${n} طابقاً`, dailyWins: n => `انجح في تحدي يوم واحد` };
-const WOOD_SKINS = { natural: { label: 'طبيعي' }, walnut: { label: 'جوز', need: ['totalBlocks', 10] }, painted: { label: 'ملوّن', need: ['totalBlocks', 25] }, ebony: { label: 'أبنوس', need: ['bestPoints', 300] } };
+const WOOD_SKINS = { colors: { label: 'ألوان' }, natural: { label: 'طبيعي' }, walnut: { label: 'جوز', need: ['totalBlocks', 10] }, painted: { label: 'باستيل', need: ['totalBlocks', 25] }, ebony: { label: 'أبنوس', need: ['bestPoints', 300] } };
 const ARM_SKINS = { white: { label: 'أبيض', c: 0xeceef1, m: 0, r: 0.32 }, carbon: { label: 'كربون', c: 0x26292e, m: 0.2, r: 0.42, need: ['games', 3] },
   orange: { label: 'برتقالي', c: 0xff7a1a, m: 0, r: 0.35, need: ['tallest', 20] }, gold: { label: 'ذهبي', c: 0xd9a93a, m: 1, r: 0.26, need: ['dailyWins', 1] } };
 const unlocked = sk => !sk.need || RECS[sk.need[0]] >= sk.need[1];
@@ -988,7 +1004,7 @@ function drawMenuInfo() {
       $(id).appendChild(b);
     });
   };
-  draw('woodSkins', WOOD_SKINS, 'wood', () => { woodSkin = RECS.wood; blocks.forEach((b, i) => { if (b.kind === 'wood') { b.mesh.material.map = woodTexFor(woodSkin)[i % woodTexFor(woodSkin).length]; b.mesh.material.needsUpdate = true; } }); });
+  draw('woodSkins', WOOD_SKINS, 'wood', () => { woodSkin = RECS.wood; paintBlocks(); });
   draw('armSkins', ARM_SKINS, 'arms', applyArmSkin);
 }
 // ---------- turn timer: shorter as the tower grows ----------
@@ -1305,7 +1321,7 @@ function drawRoster() {
 }
 $('addP').onclick = () => { roster.push({ name: 'اللاعب ' + DIGITS[roster.length], ai: '' }); drawRoster(); };
 drawRoster();
-woodSkin = RECS.wood; applyArmSkin(); drawMenuInfo();
+woodSkin = WOOD_SKINS[RECS.wood] ? RECS.wood : 'colors'; paintBlocks(); applyArmSkin(); drawMenuInfo();
 $('startMatch').onclick = () => {
   initAudio();
   startGame('match', roster.map((r, i) => ({ name: r.name.trim() || ('اللاعب ' + DIGITS[i]), ai: r.ai || null })), roundsSel);
