@@ -16,7 +16,7 @@
     font-family:"IBM Plex Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif;overflow:hidden;
     user-select:none;-webkit-user-select:none;touch-action:none}
   #stage{position:fixed;inset:0}
-  #stage canvas{display:block;width:100%;height:100%}
+  #stage canvas{display:block;width:100%;height:100%;touch-action:none}
   header{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;
     padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;background:linear-gradient(var(--bg),rgba(10,11,14,0));pointer-events:none}
   .brand{display:flex;align-items:center;gap:10px}
@@ -114,6 +114,7 @@ const LAYERS = 18, GAP = 0.006;
 const STEP = 1 / 120, GRAV = -196;   // real gravity: 9.8 m/s² at 1 unit = 5 cm
 const SH_Y = 4.8, L1 = 3.0, L2 = 3.0, BASE_X = 4.3;
 const PITCH = W + GAP;
+const PUSH_MAX = 0.82;   // the finger stops before the block's centre of mass passes the tower edge
 const $ = id => document.getElementById(id);
 
 // ---------- renderer / scene ----------
@@ -446,7 +447,7 @@ function servoTick() {
 }
 
 // ---------- game state ----------
-const G = { shake: 0, snap: null, state: 'idle', sel: null, gen: 0, score: 0, pushHeld: false, pushD: 0, pushStart: null, startPos: null, axis: null,
+const G = { dragTarget: null, shake: 0, snap: null, state: 'idle', sel: null, gen: 0, score: 0, pushHeld: false, pushD: 0, pushStart: null, startPos: null, axis: null,
   held: null, heldLocalP: null, heldLocalQ: null, align: 0, alignP: null, alignQ: null, auto: false, simT: 0, graceT: 0.3 };
 const HL = new THREE.Color(0x2b6bff);
 function highlight(b, on) { if (!b) return; b.mesh.material.emissive = on ? HL : new THREE.Color(0); b.mesh.material.emissiveIntensity = on ? 0.28 : 0; }
@@ -545,7 +546,7 @@ function checkCollapse() {
 }
 function reset() {
   G.gen++; G.state = 'idle'; G.sel = null; G.held = null; G.score = 0; G.pushHeld = false; G.auto = false; G.simT = 0; G.settled = false;
-  G.pushD = 0; G.shake = 0; G.snap = null; G.stuck = false; G.alignTarget = false;
+  G.pushD = 0; G.dragTarget = null; G.shake = 0; G.snap = null; G.stuck = false; G.alignTarget = false;
   setPusher(false);
   buildTower();
   pusher.stop(); puller.stop();
@@ -565,7 +566,7 @@ async function autoLoop() {
     await select(b);
     if (!G.auto || G.state !== 'ready') break;
     G.pushHeld = true;
-    while (G.auto && G.state === 'ready' && !canExtract() && G.pushD < 1.05 && G.shake < 0.1) await wait(0.02);
+    while (G.auto && G.state === 'ready' && !canExtract() && G.pushD < PUSH_MAX && G.shake < 0.1) await wait(0.02);
     G.pushHeld = false;
     if (!G.auto || G.state !== 'ready') break;
     if (!canExtract()) { tight.add(G.sel); highlight(G.sel, false); G.sel = null; G.state = 'idle'; ui(); continue; }
@@ -579,9 +580,14 @@ async function autoLoop() {
 // ---------- step ----------
 function substep(h) {
   pusher.update(h); puller.update(h);
-  if (G.state === 'ready' && G.pushHeld) {
-    G.pushD = Math.min(1.05, G.pushD + 0.42 * h);
-    if (G.pushD >= 1.05 && !canExtract()) G.stuck = true;
+  if (G.state === 'ready' && G.dragTarget != null) {   // finger drag: follow the finger at a safe arm speed
+    const dd = G.dragTarget - G.pushD;
+    G.pushD += Math.sign(dd) * Math.min(Math.abs(dd), 0.7 * h);
+    if (G.pushD >= PUSH_MAX && !canExtract()) G.stuck = true;
+    pusher.tip.copy(G.pushStart).addScaledVector(G.axis, G.pushD);
+  } else if (G.state === 'ready' && G.pushHeld) {
+    G.pushD = Math.min(PUSH_MAX, G.pushD + 0.42 * h);
+    if (G.pushD >= PUSH_MAX && !canExtract()) G.stuck = true;
     pusher.tip.copy(G.pushStart).addScaledVector(G.axis, G.pushD);
   }
   // fingertip body
@@ -640,9 +646,9 @@ function ui() {
   $('extract').disabled = !ce || G.auto; $('extract').classList.toggle('ready', ce && !G.auto);
   $('auto').classList.toggle('on', G.auto); $('auto').textContent = G.auto ? 'إيقاف' : 'تلقائي';
   const msg = {
-    idle: 'المس قطعة في البرج لاختيارها (ليس من الطابقين العلويين)',
+    idle: 'المس قطعة لاختيارها · إصبعان لتدوير الكاميرا وتقريبها',
     approach: 'الذراع اليسرى تتجه نحو القطعة…',
-    ready: ce ? 'ممتاز! القطعة بارزة — اضغط «اسحب وضع»' : G.shake > 0.15 ? 'احذر! البرج يتحرك — القطعة مشدودة، جرّب غيرها' : G.stuck ? 'القطعة عالقة! اختر قطعة أخرى' : 'اضغط مطوّلاً على «ادفع» لدفع القطعة بلطف',
+    ready: ce ? (G.dragTarget != null ? 'ممتاز! ارفع إصبعك لتسحبها الذراع' : 'ممتاز! القطعة بارزة — اضغط «اسحب وضع»') : G.shake > 0.15 ? 'احذر! البرج يتحرك — القطعة مشدودة، جرّب غيرها' : G.stuck ? 'القطعة عالقة! اختر قطعة أخرى' : 'اسحب القطعة الزرقاء بإصبعك لتدفعها (أو اضغط مطوّلاً «ادفع»)',
     extracting: 'الذراع اليمنى تمسك القطعة وتسحبها…',
     placing: 'نقل القطعة ووضعها أعلى البرج…',
     settling: 'انتظار استقرار البرج…',
@@ -678,19 +684,64 @@ $('auto').onclick = () => { initAudio(); if (G.state === 'over') return; G.auto 
 $('reset').onclick = reset; $('again').onclick = reset;
 $('mute').onclick = () => { muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊'; };
 
-// tap to select
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
-renderer.domElement.addEventListener('pointerdown', e => { initAudio(); down = { x: e.clientX, y: e.clientY }; });
-renderer.domElement.addEventListener('pointerup', e => {
-  const d0 = down; down = null; if (!d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 8) return;
+// ---------- touch & mouse gestures ----------
+// one finger: tap a block to choose it, then drag that block to push it out.
+// two fingers: rotate the camera and pinch to zoom. (mouse: drag empty space to rotate, wheel to zoom)
+controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE };
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const pointers = new Map(); let gesture = null;
+const cv = renderer.domElement;
+function pick(x, y) {
+  ndc.set(x / innerWidth * 2 - 1, -y / innerHeight * 2 + 1); ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(blocks.map(b => b.mesh))[0]; return hit ? hit.object.userData.b : null;
+}
+const toScreen = v => { const p = v.clone().project(camera); return new THREE.Vector2((p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight); };
+function startDrag(g) {
+  // screen-space direction in which a finger drag pushes the block out
+  const c = posOf(G.sel), s = toScreen(c.clone().addScaledVector(G.axis, 0.5)).sub(toScreen(c)).multiplyScalar(2);
+  let len = s.length();
+  if (len < 12) s.set(0, 1); else s.divideScalar(len);       // axis pointing at the camera: drag down
+  // ~150 px of finger travel per unit of push, whatever the zoom, so it feels the same on every screen
+  Object.assign(g, { mode: 'drag', dir: s, ppu: 150, d0: G.pushD });
+  controls.enabled = false; G.dragTarget = G.pushD; if (G.sel) G.sel.body.wakeUp();
+}
+function endDrag(release) {
+  controls.enabled = true; G.dragTarget = null; ui();
+  if (release && canExtract() && !G.auto) extract();
+}
+cv.addEventListener('pointerdown', e => {
+  initAudio(); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size > 1) { if (gesture?.mode === 'drag') endDrag(false); gesture = { mode: 'camera' }; toFree(); return; }
+  const b = pick(e.clientX, e.clientY);
+  gesture = { id: e.pointerId, x0: e.clientX, y0: e.clientY, b, mode: 'pending', mouse: e.pointerType === 'mouse' };
+  if (b && b === G.sel && G.state === 'ready' && !G.auto) startDrag(gesture);
+});
+cv.addEventListener('pointermove', e => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!gesture || gesture.id !== e.pointerId) return;
+  const dx = e.clientX - gesture.x0, dy = e.clientY - gesture.y0;
+  if (gesture.mode === 'drag') {
+    if (G.state !== 'ready') { endDrag(false); gesture.mode = 'done'; return; }
+    G.dragTarget = THREE.MathUtils.clamp(gesture.d0 + (dx * gesture.dir.x + dy * gesture.dir.y) / gesture.ppu, 0, PUSH_MAX);
+  } else if (gesture.mode === 'pending' && Math.hypot(dx, dy) > 8) {
+    gesture.mode = gesture.mouse ? 'camera' : 'done';      // a stray one-finger swipe does nothing
+    if (gesture.mouse) toFree();
+  }
+});
+function pointerEnd(e) {
+  pointers.delete(e.pointerId);
+  const g = gesture; if (!g || g.id !== e.pointerId) { if (!pointers.size) gesture = null; return; }
+  gesture = null;
+  if (g.mode === 'drag') { endDrag(e.type === 'pointerup'); return; }
+  if (g.mode !== 'pending' || e.type !== 'pointerup') return;
+  // a tap
   if (G.auto || !(G.state === 'idle' || G.state === 'ready')) return;
-  ndc.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObjects(blocks.map(b => b.mesh))[0]; if (!hit) return;
-  const b = hit.object.userData.b;
-  if (b === G.sel) return;
+  const b = g.b; if (!b || b === G.sel) return;
   if (!canTake(b)) { $('status').textContent = 'لا يمكن أخذ قطعة من الطابقين العلويين'; return; }
   select(b);
-});
+}
+['pointerup', 'pointercancel'].forEach(ev => cv.addEventListener(ev, pointerEnd));
+cv.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- loop ----------
 function resize() { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (view !== 'free') setView(view); }
@@ -713,7 +764,6 @@ function frame(now) {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-renderer.domElement.addEventListener('pointermove', e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) toFree(); });
 function toFree() { camAnim = null; if (view !== 'free') { view = 'free'; document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === 'free')); } }
 
 buildTower();
@@ -721,7 +771,7 @@ resize();
 camera.position.copy(camAnim ? camAnim.p1 : camera.position); if (camAnim) { controls.target.copy(camAnim.t1); camAnim = null; }
 ui();
 $('loading').remove();
-window.__game = { G, blocks: () => blocks, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
+window.__game = { G, pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
 requestAnimationFrame(frame);
 </script>
 <script>
