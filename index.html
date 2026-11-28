@@ -111,6 +111,21 @@
   #demoBar button{font:inherit;font-weight:800;font-size:15px;border:0;border-radius:14px;padding:13px 16px;background:#ff5a3c;color:#fff;cursor:pointer}
   #demoBar button:disabled{opacity:.35}
   #demoBar #demoReset{background:var(--panel);border:1px solid var(--line);padding:13px 14px}
+  #hud{position:fixed;top:calc(env(safe-area-inset-top) + 112px);right:8px;width:min(250px,48vw);display:none;z-index:4;pointer-events:none;
+    background:rgba(8,12,20,.78);border:1px solid rgba(76,141,255,.35);border-radius:12px;padding:8px 10px;backdrop-filter:blur(3px);
+    font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#cfd8e6}
+  body.hud #hud, body.hud #jlabels{display:block}
+  #hud .hh{color:#7fb0ff;font-weight:700;letter-spacing:.08em;margin-bottom:4px;display:flex;justify-content:space-between}
+  #hud .hrow{display:flex;justify-content:space-between;gap:8px;border-top:1px solid rgba(255,255,255,.06);padding:2px 0}
+  #hud .hrow span{color:#7d8899} #hud b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #hud canvas{width:100%;height:60px;display:block;margin-top:6px;background:rgba(255,255,255,.03);border-radius:6px}
+  #hud .hleg{display:flex;gap:10px;margin-top:3px} #hud .hleg i{font-style:normal}
+  #hud .c1{color:#4c8dff} #hud .c2{color:#ff8a3d} #hud .c3{color:#ff5a5a}
+  #jlabels{display:none;position:fixed;inset:0;pointer-events:none;z-index:3}
+  #jlabels div{position:absolute;transform:translate(-50%,-140%);font:10px/1.2 ui-monospace,Menlo,Consolas,monospace;color:#dfe8f6;
+    background:rgba(8,12,20,.72);border:1px solid rgba(127,176,255,.45);border-radius:6px;padding:2px 5px;white-space:nowrap}
+  #jlabels div::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:10px;background:rgba(127,176,255,.6)}
+  body.replaying #hud, body.replaying #jlabels{display:none}
   #toast small{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-top:4px}
   #toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);padding:14px 26px;border-radius:16px;font-size:22px;font-weight:800;
     background:var(--panel);border:2px solid var(--p1);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
@@ -119,7 +134,8 @@
   #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);background:var(--bg);font-size:15px}
   #vibe.off{opacity:.35}
   @media (max-width:460px){ .brand small{display:none} body.multi .stat{display:none} .stats{gap:6px} .pscore{min-width:52px;padding:6px 7px} }
-  #vibe,#mute{pointer-events:auto;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;width:40px;height:40px;font-size:18px;cursor:pointer}
+  #hudBtn.on{background:#1f3a66;border-color:#4c8dff}
+  #hudBtn,#vibe,#mute{pointer-events:auto;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;width:40px;height:40px;font-size:18px;cursor:pointer}
 </style>
 <script type="importmap">
 {"imports":{
@@ -142,10 +158,23 @@
     <div class="stat"><b id="floors">18</b><span>الطوابق</span></div>
     <button id="mute" title="الصوت">🔊</button>
     <button id="vibe" class="iconbtn" title="الاهتزاز">📳</button>
+    <button id="hudBtn" class="iconbtn" title="بيانات الروبوت">📊</button>
   </div>
 </header>
 <div id="timer" class="paused"><span>⏱</span><span id="tnum">25</span><div class="tbar"><div></div></div><span id="probes">👆2</span></div>
 <div id="press"></div>
+<div id="hud" dir="ltr">
+  <div class="hh">TELEMETRY <span id="hudFps"></span></div>
+  <div class="hrow"><span>L arm</span><b id="hL">—</b></div>
+  <div class="hrow"><span>R arm</span><b id="hR">—</b></div>
+  <div class="hrow"><span>push force</span><b id="hPush" class="c1">0.00 N</b></div>
+  <div class="hrow"><span>grip force</span><b id="hGrip" class="c2">0.00 N</b></div>
+  <div class="hrow"><span>tower tilt</span><b id="hTilt">0.0°</b></div>
+  <div class="hrow"><span>sway</span><b id="hSway" class="c3">0 mm/s</b></div>
+  <canvas id="hudGraph" width="460" height="120"></canvas>
+  <div class="hleg"><i class="c1">push</i><i class="c2">grip</i><i class="c3">sway</i></div>
+</div>
+<div id="jlabels" dir="ltr"></div>
 <div id="replayBar"><span>● إعادة بطيئة</span><button id="skipReplay">تخطّي</button></div>
 <div class="steps"><i data-s="select">اختر</i>·<i data-s="push">ادفع</i>·<i data-s="pull">اسحب</i>·<i data-s="place">ضع</i></div>
 
@@ -1234,6 +1263,65 @@ function dustFrame(dt) {
 }
 
 // ---------- step ----------
+// ---------- telemetry: joint angles, real contact forces, tower tilt and sway ----------
+// forces: Rapier impulses / step, converted to newtons for a real 20 g, 7.5 cm hardwood block
+const TEL = { on: false, push: 0, grip: 0, hist: [], lastTip: null, lastVel: null, stepMs: 0 };
+const TO_NEWTON = (0.02 / (L * H * W)) * 0.05;
+function sampleForces(h) {
+  let imp = 0;
+  if (pusherOn && G.sel) world.contactPair(pusherCol, G.sel.col, m => { for (let i = 0; i < m.numContacts(); i++) imp += Math.abs(m.contactImpulse(i)); });
+  if (striker) for (const b of blocks) world.contactPair(strikerCol, b.col, m => { for (let i = 0; i < m.numContacts(); i++) imp += Math.abs(m.contactImpulse(i)); });
+  TEL.push = Math.max(TEL.push * 0.9, imp / h * TO_NEWTON);
+  // grip: what the fingers must supply to carry the block, its weight plus the arm's acceleration
+  if (G.held) {
+    const tip = puller.tip.clone(), v = TEL.lastTip ? tip.clone().sub(TEL.lastTip).divideScalar(h) : new THREE.Vector3();
+    const a = TEL.lastVel ? v.clone().sub(TEL.lastVel).divideScalar(h) : new THREE.Vector3();
+    TEL.lastTip = tip; TEL.lastVel = v;
+    const need = new THREE.Vector3(a.x, a.y - gNow, a.z).length();                 // |a - g|
+    TEL.grip = TEL.grip * 0.85 + 0.15 * G.held.body.mass() * Math.min(need, -gNow * 4) * TO_NEWTON;
+  } else { TEL.grip *= 0.9; TEL.lastTip = TEL.lastVel = null; }
+}
+const deg = r => (r * 180 / Math.PI).toFixed(0).padStart(4, ' ') + '°';
+const JOINTS = [];
+['L', 'R'].forEach(side => ['shoulder', 'elbow', 'wrist'].forEach(j => { const d = document.createElement('div'); $('jlabels').appendChild(d); JOINTS.push({ side, j, d }); }));
+function telemetryFrame(dt, physMs) {
+  if (!TEL.on) return;
+  const arms = { L: pusher, R: puller };
+  const d0 = r => Math.round(r * 180 / Math.PI) + '°';
+  for (const [k, A] of Object.entries(arms)) $(k === 'L' ? 'hL' : 'hR').textContent = `${d0(A.root.rotation.y)} ${d0(A.upper.rotation.z)} ${d0(A.fore.rotation.z)}`;
+  // tower tilt: centre of the top floor against the bottom floor
+  const { layers, top } = blocks.length ? towerInfo() : { layers: new Map(), top: 0 };
+  const cOf = arr => arr.reduce((v, b) => v.add(posOf(b)), new THREE.Vector3()).divideScalar(arr.length);
+  let tilt = 0;
+  if (layers.get(0) && layers.get(top) && top > 0) { const a = cOf(layers.get(0)), b = cOf(layers.get(top)); tilt = Math.atan2(Math.hypot(b.x - a.x, b.z - a.z), b.y - a.y) * 180 / Math.PI; }
+  $('hPush').textContent = TEL.push.toFixed(2) + ' N'; $('hGrip').textContent = TEL.grip.toFixed(2) + ' N';
+  $('hTilt').textContent = tilt.toFixed(1) + '°'; $('hSway').textContent = Math.round(G.sway * 50) + ' mm/s';
+  TEL.stepMs = TEL.stepMs * 0.9 + physMs * 0.1;
+  $('hudFps').textContent = `${Math.round(1 / Math.max(dt, 1e-3))} fps`;
+  // rolling graph, each trace scaled on its own
+  TEL.hist.push([TEL.push, TEL.grip, G.sway * 50]); if (TEL.hist.length > 150) TEL.hist.shift();
+  const c = $('hudGraph'), g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1; for (let y = 30; y < c.height; y += 30) { g.beginPath(); g.moveTo(0, y); g.lineTo(c.width, y); g.stroke(); }
+  ['#4c8dff', '#ff8a3d', '#ff5a5a'].forEach((col, k) => {
+    const mx = Math.max(0.05, ...TEL.hist.map(r => r[k]));
+    g.strokeStyle = col; g.lineWidth = 2.2; g.beginPath();
+    TEL.hist.forEach((r, i) => { const x = i / 149 * c.width, y = c.height - 4 - r[k] / mx * (c.height - 10); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+  });
+  // joint tags on the arms
+  for (const J of JOINTS) {
+    const A = arms[J.side], w = new THREE.Vector3();
+    let ang;
+    if (J.j === 'shoulder') { A.upper.getWorldPosition(w); ang = A.upper.rotation.z; }
+    else if (J.j === 'elbow') { A.fore.getWorldPosition(w); ang = A.fore.rotation.z; }
+    else { w.copy(A.hand.g.position); ang = A.yaw; }
+    const p = w.clone().project(camera), on = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
+    J.d.style.display = on ? 'block' : 'none';
+    if (on) { J.d.style.left = ((p.x + 1) / 2 * innerWidth) + 'px'; J.d.style.top = ((1 - p.y) / 2 * innerHeight) + 'px'; J.d.textContent = `${J.side}.${J.j} ${deg(ang).trim()}`; }
+  }
+}
+$('hudBtn').onclick = () => { TEL.on = !TEL.on; document.body.classList.toggle('hud', TEL.on); $('hudBtn').classList.toggle('on', TEL.on); TEL.hist.length = 0; };
+
 function substep(h) {
   pusher.update(h); puller.update(h);
   if (G.state === 'ready' && G.dragTarget != null) {   // finger drag: follow the finger at a safe arm speed
@@ -1264,6 +1352,7 @@ function substep(h) {
   }
   envStep(h);
   world.step();
+  if (TEL.on) sampleForces(h);
   G.simT += h;
 }
 
@@ -1588,11 +1677,14 @@ let acc = 0, last = performance.now(), uiT = 0;
 function frame(now) {
   const realDt = Math.min(0.5, (now - last) / 1000), dt = Math.min(0.05, realDt); last = now; acc += dt;
   if (RP) { acc = 0; replayFrame(realDt); pusher.solve(); puller.solve(); renderer.render(scene, camera); requestAnimationFrame(frame); return; }
+  const t0 = performance.now();
   let n = 0; while (acc >= STEP && n < 8) { substep(STEP); acc -= STEP; n++; } if (n >= 8) acc = 0;
+  const physMs = n ? (performance.now() - t0) / n : 0;
   for (const b of blocks) { b.mesh.position.copy(b.body.translation()); b.mesh.quaternion.copy(b.body.rotation()); }
   record(); dustFrame(dt);
   if (G.pendingReplay && G.simT >= G.pendingReplay.at) { const pr = G.pendingReplay; G.pendingReplay = null; if (pr.gen === G.gen) startReplay(pr.from, () => { if (pr.gen === G.gen) showResult(); }); }
   impacts(); measureShake(); measureSway();
+  telemetryFrame(realDt, physMs);
   pusher.solve(); puller.solve();
   checkCollapse();
   if (camAnim) {
@@ -1624,7 +1716,7 @@ resize();
 camera.position.copy(camAnim ? camAnim.p1 : camera.position); if (camAnim) { controls.target.copy(camAnim.t1); camAnim = null; }
 ui();
 $('loading').remove();
-window.__game = { G, strike, aimAt, pickHit, demoStats, SHAPES, placementTarget, capOf, tension, applause, groan, cheer, heartbeat, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
+window.__game = { G, TEL, strike, aimAt, pickHit, demoStats, SHAPES, placementTarget, capOf, tension, applause, groan, cheer, heartbeat, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
 requestAnimationFrame(frame);
 </script>
 <script>
