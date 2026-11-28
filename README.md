@@ -85,6 +85,11 @@
 - هذه نسخة تجريبية موقّعة بمفتاح التطوير؛ للنشر على Google Play نحتاج نسخة إصدار موقّعة بمفتاح خاص بك.
 - البناء محلياً: `npm install && npm run prepare:www && npx cap add android && npx cap sync android` ثم `cd android && ./gradlew assembleDebug` (يتطلب Android SDK و Java 17).
 
+## اللغة / Language
+اللعبة بالعربية والإنجليزية. أول مرة تفتح بلغة جهازك، وزر 🌐 في القائمة يبدّل بينهما (ويُحفظ اختيارك). أسماء الدول بالإنجليزية تأتي من المتصفح نفسه.
+
+The game is available in Arabic and English. It opens in your device's language; the 🌐 button in the menu switches.
+
 ## التشغيل
 افتح `index.html` في أي متصفح حديث (يحتاج اتصالاً بالإنترنت لتحميل Three.js و Rapier من jsDelivr).
 للتطوير محلياً: `npx serve .` ثم افتح الرابط.
