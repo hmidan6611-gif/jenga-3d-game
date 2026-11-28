@@ -2,6 +2,8 @@ name: Android APK
 
 # Builds the game as an Android app on every push to main and publishes it as
 # the "latest" release, so the download link always points to the newest build.
+# When itch.io is set up (secret BUTLER_API_KEY + variable ITCH_GAME = "user/game"),
+# the browser version and the APK are also pushed to the itch.io page.
 on:
   push:
     branches: [main]
@@ -13,6 +15,8 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    env:
+      HAS_ITCH: ${{ secrets.BUTLER_API_KEY != '' && vars.ITCH_GAME != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -55,3 +59,20 @@ jobs:
           gh release create latest robo-tower.apk \
             --title "روبو برج — أحدث نسخة" \
             --notes "نسخة أندرويد تُبنى تلقائياً من آخر تعديل (${GITHUB_SHA::7}). حمّل robo-tower.apk وثبّته."
+
+      - name: Push to itch.io (browser version and Android app)
+        if: env.HAS_ITCH == 'true'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_GAME: ${{ vars.ITCH_GAME }}
+        run: |
+          curl -sSL -o butler.zip https://broth.itch.ovh/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler && ./butler/butler -V
+          VERSION="1.0.${{ github.run_number }}"
+          # the "html5" channel is the build played in the browser, "android" is tagged as an Android download
+          ./butler/butler push www "$ITCH_GAME:html5" --userversion "$VERSION"
+          ./butler/butler push robo-tower.apk "$ITCH_GAME:android" --userversion "$VERSION"
+
+      - name: itch.io not set up yet
+        if: env.HAS_ITCH != 'true'
+        run: echo "Skipping itch.io upload - add the BUTLER_API_KEY secret and the ITCH_GAME variable to enable it."

@@ -90,6 +90,13 @@
 
 The game is available in Arabic and English. It opens in your device's language; the 🌐 button in the menu switches.
 
+## النشر التلقائي على itch.io
+كل تعديل على `main` يرفع نسخة المتصفح (قناة `html5`) وتطبيق أندرويد (قناة `android`) إلى صفحة اللعبة في itch.io عبر أداة **butler**، بشرط إضافة:
+- **Secret** باسم `BUTLER_API_KEY`: مفتاح API من itch.io (Settings → API keys).
+- **Variable** باسم `ITCH_GAME`: بالشكل `اسم_المستخدم/robo-tower` (من رابط صفحتك `https://اسم_المستخدم.itch.io/robo-tower`).
+
+بدونهما تُتخطّى خطوة itch ويستمر بناء التطبيق عادياً.
+
 ## التشغيل
 افتح `index.html` في أي متصفح حديث (يحتاج اتصالاً بالإنترنت لتحميل Three.js و Rapier من jsDelivr).
 للتطوير محلياً: `npx serve .` ثم افتح الرابط.
