@@ -64,7 +64,7 @@
   .card.menu .tabs{justify-self:center}
   .card.menu section{display:grid;gap:10px}
   .card.menu section[hidden]{display:none}
-  .card .skins{justify-self:center;flex-wrap:wrap;justify-content:center}
+  .card .skins,.card .shapes{justify-self:center;flex-wrap:wrap;justify-content:center}
   #dailyInfo b,#records b{color:var(--text)}
   .card .seg button{background:none;color:var(--muted);padding:8px 12px;font-size:14px;border-radius:10px;font-weight:600}
   .card .seg button.on{background:var(--chip);color:var(--text)}
@@ -176,6 +176,8 @@
     <div id="dailyInfo" class="hint"></div>
     <button id="startDaily">ابدأ التحدي</button>
   </section>
+  <div class="label">شكل البرج</div>
+  <div class="seg shapes" id="shapes"></div>
   <div class="label">البيئة</div>
   <div class="seg envs" id="envs"></div>
   <div class="label">المظهر</div>
@@ -199,7 +201,20 @@ await RAPIER.init();
 const L = 1.5, H = 0.3, W = 0.5;          // block: 7.5 x 1.5 x 2.5 cm
 const LAYERS = 18, GAP = 0.006;
 let RAND = () => Math.random();          // replaced by a date-seeded generator for the daily challenge
-const TOWER = { layers: LAYERS, missing: 0 };
+const TOWER = { layers: LAYERS, missing: 0, shape: 'classic', cap: [] };
+// tower shapes: how many blocks each floor holds (bottom first); 'hollow' leaves out middle blocks
+const SHAPES = {
+  classic:   { label: 'كلاسيكي',        n: Array(18).fill(3) },
+  pyramid:   { label: 'الهرم',          n: [5, 5, 5, 5, 4, 4, 4, 4, 3, 3, 3, 3, 2, 2, 2, 2] },
+  hourglass: { label: 'الساعة الرملية', n: [4, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4] },
+  inverted:  { label: 'الهرم المقلوب',   n: [3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 5] },
+  hollow:    { label: 'المفرّغ',        n: Array(18).fill(3), hole: i => i >= 2 && i <= 15 && i % 3 === 1 },
+  giant:     { label: 'العملاق',        n: Array(24).fill(4) },
+};
+const slotOffset = (k, n) => (k - (n - 1) / 2) * PITCH;
+// a floor's blocks must reach across the floors below and above them
+function floorLength(n, i) { const below = n[i - 1] ?? n[i + 1] ?? 3, above = n[i + 1] ?? n[i - 1] ?? 3; return Math.max(L, Math.max(below, above) * PITCH - 0.018); }
+const capOf = layer => TOWER.cap[layer] ?? 3;
 const STEP = 1 / 120, GRAV = -196;   // real gravity: 9.8 m/s² at 1 unit = 5 cm
 const SH_Y = 4.8, L1 = 3.0, L2 = 3.0, BASE_X = 4.3;
 const PITCH = W + GAP;
@@ -295,7 +310,8 @@ let woodSkin = 'colors';
 const woodMat = i => new THREE.MeshPhysicalMaterial({ map: woodTexFor(woodSkin)[i % woodTexFor(woodSkin).length], roughness: woodSkin === 'colors' ? 0.4 : 0.58, metalness: 0, clearcoat: woodSkin === 'colors' ? 0.55 : 0.12, clearcoatRoughness: 0.55, sheen: 0.2, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xfff0d8) });
 
 // ---------- blocks ----------
-const blockGeo = new RoundedBoxGeometry(L, H, W, 3, 0.022);
+const GEO = new Map();
+const geoFor = len => { const k = len.toFixed(3); if (!GEO.has(k)) GEO.set(k, new RoundedBoxGeometry(len, H, W, 3, 0.022)); return GEO.get(k); };
 let blocks = [];
 // special blocks: each has its own look, weight and grip on its neighbours
 const KINDS = {
@@ -307,50 +323,67 @@ const KINDS = {
   metal: { density: 3.0, mu: 0.36, label: 'معدنية',
            mat: () => new THREE.MeshPhysicalMaterial({ color: 0x9ea6b0, metalness: 1, roughness: 0.34, clearcoat: 0.25 }) },
 };
-function addBlock(x, y, z, rotY, h = H, layer = 0, kind = 'wood') {
+function addBlock(x, y, z, rotY, h = H, layer = 0, kind = 'wood', len = L) {
   const K = KINDS[kind];
   const ti = (Math.random() * 1000) | 0;
-  const mesh = new THREE.Mesh(blockGeo, K.mat ? K.mat() : woodMat(ti));
+  const mesh = new THREE.Mesh(geoFor(len), K.mat ? K.mat() : woodMat(ti));
   mesh.castShadow = mesh.receiveShadow = true; mesh.scale.y = h / H; scene.add(mesh);
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z).setRotation(q).setLinearDamping(0.05).setAngularDamping(0.1));
-  const col = world.createCollider(RAPIER.ColliderDesc.cuboid(L / 2, h / 2, W / 2).setDensity(K.density).setFriction(K.mu).setRestitution(0.02), body);
-  const b = { mesh, body, col, h, layer, kind, ti, mu: K.mu, restY: y, held: false, v: 0 }; mesh.userData.b = b; blocks.push(b); return b;
+  const col = world.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, h / 2, W / 2).setDensity(K.density).setFriction(K.mu).setRestitution(0.02), body);
+  const b = { mesh, body, col, h, len, layer, kind, ti, mu: K.mu, restY: y, held: false, v: 0 }; mesh.userData.b = b; blocks.push(b); return b;
 }
 function buildTower() {
-  const NL = TOWER.layers;
+  const SH = SHAPES[TOWER.shape] || SHAPES.classic, NN = SH.n, NL = NN.length;
+  TOWER.layers = NL; TOWER.cap = [];
   for (const b of blocks) { scene.remove(b.mesh); b.mesh.material.dispose(); world.removeRigidBody(b.body); }
   blocks = [];
-  // real blocks differ by fractions of a millimetre: thicker ones carry the load, thinner ones are loose
-  let base = 0;
-  // a few special blocks somewhere between the second layer and the third from the top
+  // which slots each floor has (the hollow tower leaves out middle blocks)
+  const slots = NN.map((n, i) => [...Array(n).keys()].filter(k => !(SH.hole && SH.hole(i) && n === 3 && k === 1)));
+  // a few special blocks somewhere between the second floor and the third from the top
   const special = new Map(), pool = [];
-  for (let i = 1; i < NL - 2; i++) for (let s = 0; s < 3; s++) pool.push(i * 3 + s);
+  for (let i = 1; i < NL - 2; i++) slots[i].forEach(k => pool.push(i + ':' + k));
   for (const k of ['gold', 'glass', 'glass', 'metal', 'metal']) { const at = (RAND() * pool.length) | 0; special.set(pool.splice(at, 1)[0], k); }
   // the challenge may start with some loose blocks already gone
   const gone = new Set();
   while (gone.size < TOWER.missing) gone.add(2 + ((RAND() * (NL - 5)) | 0));
+  // real blocks differ by fractions of a millimetre: thicker ones carry the load, thinner ones are loose
+  let base = 0;
+  const lastSide = [0, 0];
   for (let i = 0; i < NL; i++) {
-    // the layer above always rests on two blocks (stable); the third is loose by 0.5–1.1 mm
-    const hs = [H - RAND() * 0.001, H - RAND() * 0.001, H - RAND() * 0.001];
-    const loose = RAND() < 0.6 ? 1 : (RAND() < 0.5 ? 0 : 2);
-    if (i < NL - 1) hs[loose] -= 0.01 + RAND() * 0.012;
-    for (let s = -1; s <= 1; s++) {
-      const h = hs[s + 1], y = base + h / 2, j = () => (RAND() - 0.5) * 0.012, rot = (RAND() - 0.5) * 0.01;
-      if (gone.has(i) && s + 1 === loose) continue;
-      const kind = special.get(i * 3 + s + 1) || 'wood';
-      if (i % 2 === 0) addBlock(j(), y, s * PITCH + j() * 0.4, rot, h, i, kind);
-      else addBlock(s * PITCH + j() * 0.4, y, j(), Math.PI / 2 + rot, h, i, kind);
+    const n = NN[i], here = slots[i], len = floorLength(NN, i);
+    // a two-block floor has nothing to spare: equal thickness, or the tower starts out leaning
+    const hs = Array.from({ length: n }, () => here.length <= 2 ? H : H - RAND() * 0.0004);
+    // one loose block per floor, only where at least two others still carry the floor above
+    // a loose block at the edge tips its floor slightly; alternate the side on floors that run the
+    // same way so these tiny leans cancel out instead of adding up over a tall tower
+    let loose = -1;
+    if (here.length >= 3 && i < NL - 1) {
+      loose = here[(RAND() * here.length) | 0];
+      const mid = (n - 1) / 2, side = Math.sign(loose - mid), dir = i % 2;
+      if (side && side === lastSide[dir]) loose = Math.round(2 * mid - loose);       // mirror to the other edge
+      if (side) lastSide[dir] = Math.sign(loose - mid);
+      hs[loose] -= 0.01 + RAND() * 0.012;
     }
-    base += Math.max(...hs);
+    let placed = 0;
+    for (const k of here) {
+      if (gone.has(i) && k === loose) continue;
+      const h = hs[k], y = base + h / 2, j = () => (RAND() - 0.5) * 0.012, rot = (RAND() - 0.5) * 0.01, off = slotOffset(k, n);
+      const kind = special.get(i + ':' + k) || 'wood';
+      if (i % 2 === 0) addBlock(j(), y, off + j() * 0.4, rot, h, i, kind, len);
+      else addBlock(off + j() * 0.4, y, j(), Math.PI / 2 + rot, h, i, kind, len);
+      placed++;
+    }
+    TOWER.cap[i] = here.length;
+    base += Math.max(...here.map(k => hs[k]));
   }
   // let the fresh stack settle quietly (heavy damping) so it starts at rest, like a real tower
   blocks.forEach(b => { b.body.setLinearDamping(20); b.body.setAngularDamping(20); });
-  for (let k = 0; k < 240; k++) world.step();
+  for (let k = 0; k < 240 + Math.max(0, NL - 18) * 30; k++) world.step();
   blocks.forEach(b => { b.body.setLinearDamping(0.05); b.body.setAngularDamping(0.1); b.restY = b.body.translation().y; });
   // three different colours in every layer, so neighbours never match
   for (let i = 0; i < NL; i++) {
-    const pal = [0, 1, 2, 3, 4, 5, 6].sort(() => Math.random() - 0.5);
+    const pal = [0, 1, 2, 3, 4, 5, 6].sort(() => Math.random() - 0.5);   // up to five per floor, all different
     blocks.filter(b => b.layer === i).forEach((b, k) => { b.ti = pal[k] + 7 * ((Math.random() * 2) | 0); });
   }
   paintBlocks();
@@ -373,27 +406,25 @@ function towerInfo(exclude) {
 }
 function canTake(b) {
   const { top, topArr } = towerInfo();
-  return layerOf(b) < (topArr.length >= 3 ? top : top - 1);
+  return layerOf(b) < (topArr.length >= capOf(top) ? top : top - 1);
 }
 function placementTarget(exclude) {
-  const { top, topArr } = towerInfo(exclude);
+  const { top, topArr, layers } = towerInfo(exclude);
   const topX = isAxisX(topArr[0]);
   const lat = (b, ax) => { const t = b.body.translation(); return ax ? t.z : t.x; };   // across the block
   const lon = (b, ax) => { const t = b.body.translation(); return ax ? t.x : t.z; };   // along the block
-  let layer, axisX, latPos, lonPos = 0;
-  if (topArr.length >= 3) { layer = top + 1; axisX = !topX; latPos = 0; }
+  const P2 = W + 0.03;                         // leave a few millimetres of clearance
+  let layer, axisX, latPos, lonPos = 0, n;
+  if (topArr.length >= capOf(top)) { layer = top + 1; axisX = !topX; n = 3; latPos = 0; TOWER.cap[layer] = 3; }
   else {
-    layer = top; axisX = topX;
-    const P2 = W + 0.03;                       // leave a few millimetres of clearance
-    const items = topArr.map(b => ({ s: Math.round(lat(b, axisX) / PITCH), lat: lat(b, axisX) }));
+    layer = top; axisX = topX; n = (SHAPES[TOWER.shape] || SHAPES.classic).n[top] ?? 3;
+    const items = topArr.map(b => ({ k: Math.round(lat(b, axisX) / PITCH + (n - 1) / 2), lat: lat(b, axisX) }));
     lonPos = topArr.reduce((a, b) => a + lon(b, axisX), 0) / topArr.length;
-    const slot = [0, -1, 1].find(s => !items.some(it => it.s === s));
-    const mid = items.find(it => it.s === 0);
-    if (slot === 0) { const side = items[0]; latPos = side.lat - Math.sign(side.s) * P2; }
-    else if (mid) latPos = mid.lat + slot * P2;
-    else latPos = slot * P2;
+    // free slots, nearest the middle first; place it next to a real neighbour so drift is taken into account
+    const free = [...Array(n).keys()].filter(k => !items.some(it => it.k === k)).sort((a, b) => Math.abs(a - (n - 1) / 2) - Math.abs(b - (n - 1) / 2));
+    const k = free[0] ?? 0, nb = items.slice().sort((a, b) => Math.abs(a.k - k) - Math.abs(b.k - k))[0];
+    latPos = nb ? nb.lat + (k - nb.k) * P2 : slotOffset(k, n);
   }
-  const { layers } = towerInfo(exclude);
   const below = layers.get(layer - 1) || [];
   const support = below.length ? Math.max(...below.map(b => b.body.translation().y + b.h / 2)) : 0;
   const y = support + exclude.h / 2 + 0.012;
@@ -768,7 +799,7 @@ $('vibe').onclick = () => { vibeOn = !vibeOn; $('vibe').classList.toggle('off', 
 $('vibe').classList.toggle('off', !vibeOn);
 
 // ---------- game state ----------
-const G = { env: 'normal', sway: 0, mode: 'solo', turn: 0, players: [{ name: 'أنت', pts: 0 }], points: 0, timeLeft: 25, timerMax: 25, selInfo: null, turnMaxShake: 0, endReason: null, dragTarget: null, shake: 0, snap: null, state: 'idle', sel: null, gen: 0, score: 0, pushHeld: false, pushD: 0, pushStart: null, startPos: null, axis: null,
+const G = { shape: 'classic', env: 'normal', sway: 0, mode: 'solo', turn: 0, players: [{ name: 'أنت', pts: 0 }], points: 0, timeLeft: 25, timerMax: 25, selInfo: null, turnMaxShake: 0, endReason: null, dragTarget: null, shake: 0, snap: null, state: 'idle', sel: null, gen: 0, score: 0, pushHeld: false, pushD: 0, pushStart: null, startPos: null, axis: null,
   held: null, heldLocalP: null, heldLocalQ: null, align: 0, alignP: null, alignQ: null, auto: false, simT: 0, graceT: 0.3 };
 const PCSS = ['#4c8dff', '#ff8a3d', '#3ccf8e', '#d46cff'];
 const PCOL = PCSS.map(c => new THREE.Color(c));
@@ -801,9 +832,10 @@ async function select(b) {
   const a = axisOf(b), c = posOf(b), yaw = yawOf(a);
   G.axis = a; G.startPos = c.clone();
   setPusher(false);
-  const contact = c.clone().addScaledVector(a, -(L / 2 + 0.05));
-  const approach = c.clone().addScaledVector(a, -(L / 2 + 0.9));
-  const side = a.x ? new THREE.Vector3(-2.9, c.y, c.z) : new THREE.Vector3(-2.9, c.y, approach.z);
+  const contact = c.clone().addScaledVector(a, -(b.len / 2 + 0.05));
+  const approach = c.clone().addScaledVector(a, -(b.len / 2 + 0.9));
+  const sx = Math.min(-2.9, approach.x - 0.6);
+  const side = a.x ? new THREE.Vector3(sx, c.y, c.z) : new THREE.Vector3(sx, c.y, approach.z);
   const back = pusher.tip.clone().addScaledVector(dirOf(pusher.yaw), -(0.7 + (G.state === 'ready' || G.state === 'approach' ? G.pushD : 0)));
   if (pusher.tip.distanceTo(pusher.home) > 0.3) await pusher.go(back, pusher.yaw, 0, 0.5 + prevD * 0.4);
   G.pushD = 0;
@@ -828,8 +860,8 @@ async function extract() {
     await pusher.go(pusher.home, 0, 0, 0.9);
   })();
   const c = posOf(b), yawIn = yawOf(a.clone().negate());
-  const grasp = c.clone().addScaledVector(a, L / 2 - 0.15);
-  const outside = c.clone().addScaledVector(a, L / 2 + 0.9);
+  const grasp = c.clone().addScaledVector(a, b.len / 2 - 0.15);
+  const outside = c.clone().addScaledVector(a, b.len / 2 + 0.9);
   if (!a.x) { await puller.go(new THREE.Vector3(2.9, outside.y, outside.z), yawIn, 0, 0.8); if (gen !== G.gen) return; }
   await puller.go(outside, yawIn, 0, 0.8); if (gen !== G.gen) return;
   await puller.go(grasp, yawIn, 0, 0.5); if (gen !== G.gen) return;
@@ -841,14 +873,14 @@ async function extract() {
   G.heldLocalQ = inv.clone().multiply(quatOf(b));
   G.alignP = G.heldLocalP.clone(); G.alignQ = G.heldLocalQ.clone(); G.align = 0;
   // pull out slowly
-  const outTip = puller.tip.clone().addScaledVector(a, L + 0.3 - disp());
+  const outTip = puller.tip.clone().addScaledVector(a, b.len + 0.3 - disp());
   await puller.go(outTip, yawIn, 1, 1.6); if (gen !== G.gen) return;
   await retreat; wakeAll();
   // place
   G.state = 'placing'; ui();
   const tgt = placementTarget(b);
   const yawP = yawOf(tgt.axis.clone().negate());
-  const tipT = tgt.c.clone().addScaledVector(tgt.axis, L / 2 - 0.15);
+  const tipT = tgt.c.clone().addScaledVector(tgt.axis, b.len / 2 - 0.15);
   const lift = Math.max(tgt.c.y + 1.0, outTip.y + 0.5);
   G.alignTarget = true;
   await puller.go(new THREE.Vector3(outTip.x, lift, outTip.z), yawIn, 1, 1.0); if (gen !== G.gen) return;
@@ -989,12 +1021,14 @@ Object.values({ ...WOOD_SKINS, ...ARM_SKINS }).forEach(sk => sk.seen = unlocked(
 function dailyConfig(d = new Date()) {
   const key = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), r = rng(key);
   const env = ['normal', 'normal', 'quake', 'wind', 'moon'][(r() * 5) | 0];
-  const layers = 14 + ((r() * 9) | 0), missing = (r() * 5) | 0, goal = 5 + ((r() * 5) | 0), time = 15 + ((r() * 3) | 0) * 5;
-  return { key, env, layers, missing, goal, time };
+  let layers = 14 + ((r() * 9) | 0); const missing = (r() * 5) | 0, goal = 5 + ((r() * 5) | 0), time = 15 + ((r() * 3) | 0) * 5;
+  const shape = ['classic', 'classic', 'pyramid', 'hourglass', 'inverted', 'hollow'][(r() * 6) | 0];
+  if (shape !== 'classic') layers = SHAPES[shape].n.length;
+  return { key, env, layers, missing, goal, time, shape };
 }
 function drawMenuInfo() {
   const c = dailyConfig(), best = RECS.daily[c.key];
-  $('dailyInfo').innerHTML = `برج من <b>${c.layers}</b> طابقاً · ${ENVS[c.env]}${c.missing ? ` · ${c.missing} قطع ناقصة` : ''} · ${c.time} ثانية للدور<br>الهدف: انقل <b>${c.goal}</b> قطع دون أن يسقط${best != null ? `<br>أفضل نتيجتك اليوم: ${best} نقطة` : ''}<br><small>نفس التحدي للجميع اليوم</small>`;
+  $('dailyInfo').innerHTML = `${c.shape !== 'classic' ? 'شكل ' + SHAPES[c.shape].label + ' · ' : ''}برج من <b>${c.layers}</b> طابقاً · ${ENVS[c.env]}${c.missing ? ` · ${c.missing} قطع ناقصة` : ''} · ${c.time} ثانية للدور<br>الهدف: انقل <b>${c.goal}</b> قطع دون أن يسقط${best != null ? `<br>أفضل نتيجتك اليوم: ${best} نقطة` : ''}<br><small>نفس التحدي للجميع اليوم</small>`;
   $('records').innerHTML = `أفضل نقاط: <b>${RECS.bestPoints}</b> · أعلى برج: <b>${RECS.tallest}</b> طابقاً · أكثر قطع: <b>${RECS.bestBlocks}</b> · تحديات ناجحة: <b>${RECS.dailyWins}</b>`;
   const draw = (id, skins, key, apply) => {
     $(id).innerHTML = '';
@@ -1037,8 +1071,11 @@ function checkCollapse() {
   }
 }
 function reset() {
-  if (G.mode === 'daily') { const c = G.daily; G.env = c.env; TOWER.layers = c.layers; TOWER.missing = c.missing; RAND = rng(c.key * 7 + 1); }
-  else { TOWER.layers = LAYERS; TOWER.missing = 0; RAND = () => Math.random(); }
+  if (G.mode === 'daily') {
+    const c = G.daily; G.env = c.env; TOWER.missing = c.missing; RAND = rng(c.key * 7 + 1);
+    SHAPES.daily = c.shape === 'classic' ? { label: '', n: Array(c.layers).fill(3) } : SHAPES[c.shape]; TOWER.shape = 'daily';
+  }
+  else { TOWER.shape = G.shape; TOWER.missing = 0; RAND = () => Math.random(); }
   applyEnv();
   if (RP) { RP = null; document.body.classList.remove('replaying'); controls.enabled = true; }
   REC.length = 0; G.pendingReplay = null;
@@ -1085,7 +1122,8 @@ async function aiTurn(level, keepGoing = () => true) {
   await wait(P.think); if (!alive()) return false;
   for (let tries = 0; tries < 4 && alive() && G.state === 'idle'; tries++) {
     const { layers } = towerInfo();
-    let cand = blocks.filter(b => canTake(b) && !tight.has(b) && (layers.get(b.layer) || []).length === 3);
+    // only floors that are still complete and wide enough to stand on the rest
+    let cand = blocks.filter(b => canTake(b) && !tight.has(b) && capOf(b.layer) >= 3 && (layers.get(b.layer) || []).length === capOf(b.layer));
     if (!cand.length) cand = blocks.filter(b => canTake(b) && !tight.has(b));
     if (!cand.length) return false;
     if (P.low) { cand.sort((x, y) => x.layer - y.layer); cand = cand.slice(0, Math.max(3, cand.length >> 1)); }
@@ -1201,7 +1239,7 @@ function substep(h) {
   if (G.held) {
     if (G.alignTarget) {
       G.align = Math.min(1, G.align + h / 1.2);
-      G.heldLocalP.lerpVectors(G.alignP, new THREE.Vector3(L / 2 - 0.15, 0, 0), ease(G.align));
+      G.heldLocalP.lerpVectors(G.alignP, new THREE.Vector3(G.held.len / 2 - 0.15, 0, 0), ease(G.align));
       G.heldLocalQ.copy(G.alignQ).slerp(new THREE.Quaternion(), ease(G.align));
     }
     const f = puller.frame();
@@ -1226,7 +1264,9 @@ function setView(v) {
   let target, pos;
   if (v === 'arms') {
     target = new THREE.Vector3(0, portrait ? 2.2 : 2.0, 0);   // aim low so the tower clears the control panel
-    const d = fitDist(portrait ? 9.4 : 12.5, portrait ? 11 : 10.5);
+    const tall = Math.max(0, TOWER.layers * H - 5.4);
+    target.y += tall * 0.45;
+    const d = fitDist(portrait ? 9.4 : 12.5, (portrait ? 11 : 10.5) + tall);
     pos = target.clone().add(new THREE.Vector3(0, 0.22, 1).normalize().multiplyScalar(d));
   } else if (v === 'top') {
     target = new THREE.Vector3(0, 3, 0);
@@ -1293,6 +1333,11 @@ $('auto').onclick = () => { initAudio(); if (G.state === 'over') return; G.auto 
 $('reset').onclick = () => multi() ? newSession() : reset(); $('again').onclick = () => multi() ? newSession() : reset();
 $('nextRound').onclick = () => { G.session.round++; reset(); };
 $('toMenu').onclick = () => { $('overlay').classList.remove('show'); if (G.mode === 'daily' && G.envBefore) G.env = G.envBefore; document.querySelectorAll('#envs button').forEach(x => x.classList.toggle('on', x.dataset.env === G.env)); drawMenuInfo(); $('menu').classList.add('show'); };
+Object.entries(SHAPES).forEach(([k, sh]) => {
+  const b = document.createElement('button'); b.textContent = sh.label; b.dataset.shape = k; b.classList.toggle('on', k === G.shape);
+  b.onclick = () => { G.shape = k; document.querySelectorAll('#shapes button').forEach(x => x.classList.toggle('on', x === b)); };
+  $('shapes').appendChild(b);
+});
 Object.entries(ENVS).forEach(([k, label]) => {
   const b = document.createElement('button'); b.textContent = label; b.dataset.env = k; b.classList.toggle('on', k === G.env);
   b.onclick = () => { G.env = k; document.querySelectorAll('#envs button').forEach(x => x.classList.toggle('on', x === b)); };
@@ -1495,7 +1540,7 @@ resize();
 camera.position.copy(camAnim ? camAnim.p1 : camera.position); if (camAnim) { controls.target.copy(camAnim.t1); camAnim = null; }
 ui();
 $('loading').remove();
-window.__game = { G, tension, applause, groan, cheer, heartbeat, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
+window.__game = { G, SHAPES, placementTarget, capOf, tension, applause, groan, cheer, heartbeat, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
 requestAnimationFrame(frame);
 </script>
 <script>
