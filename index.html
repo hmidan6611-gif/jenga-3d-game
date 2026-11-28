@@ -103,6 +103,14 @@
   #replayBar button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:6px 12px;background:#fff;color:#111;cursor:pointer}
   body.replaying #replayBar{display:flex}
   body.replaying #bottom, body.replaying header, body.replaying .steps, body.replaying #timer{opacity:0;pointer-events:none}
+  #demoBar{display:none;align-items:center;gap:10px;max-width:560px;width:100%;align-self:center}
+  body.demo #demoBar{display:flex} body.demo .actions, body.demo .meters, body.demo #timer, body.demo .steps{display:none}
+  #demoBar label{color:var(--muted);font-size:13px}
+  #demoBar input{flex:1;accent-color:#ff5a3c;min-width:0}
+  #demoBar b{width:22px;text-align:center;font-variant-numeric:tabular-nums}
+  #demoBar button{font:inherit;font-weight:800;font-size:15px;border:0;border-radius:14px;padding:13px 16px;background:#ff5a3c;color:#fff;cursor:pointer}
+  #demoBar button:disabled{opacity:.35}
+  #demoBar #demoReset{background:var(--panel);border:1px solid var(--line);padding:13px 14px}
   #toast small{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-top:4px}
   #toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);padding:14px 26px;border-radius:16px;font-size:22px;font-weight:800;
     background:var(--panel);border:2px solid var(--p1);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
@@ -150,6 +158,7 @@
     <button data-v="top">علوي</button>
     <button data-v="free">حر</button>
   </div>
+  <div id="demoBar"><label for="power">القوة</label><input id="power" type="range" min="1" max="10" value="5"><b id="powerVal">5</b><button id="strike" disabled>اضرب 💥</button><button id="demoReset" title="برج جديد">↺</button></div>
   <div class="actions">
     <button id="push" disabled>ادفع ✋</button>
     <button id="extract" disabled>اسحب وضع</button>
@@ -165,6 +174,7 @@
   <section data-panel="free">
     <p class="hint">أنت والبرج: اجمع أكبر عدد من النقاط قبل أن يسقط.</p>
     <button id="m1">ابدأ</button>
+    <button id="mDemo" class="ghost">💥 تجربة الهدم</button>
   </section>
   <section data-panel="match" hidden>
     <div id="plist"></div>
@@ -533,15 +543,15 @@ class Arm {
     this.tip = this.home.clone(); this.yaw = side < 0 ? 0 : Math.PI; this.grip = 0;
     this.tw = null; this.speed = 0;
   }
-  go(tip, yaw = this.yaw, grip = this.grip, dur = 0.8) {
-    return new Promise(res => { this.tw = { a: { tip: this.tip.clone(), yaw: this.yaw, grip: this.grip }, b: { tip: tip.clone(), yaw, grip }, t: 0, dur, res }; });
+  go(tip, yaw = this.yaw, grip = this.grip, dur = 0.8, linear = false) {
+    return new Promise(res => { this.tw = { a: { tip: this.tip.clone(), yaw: this.yaw, grip: this.grip }, b: { tip: tip.clone(), yaw, grip }, t: 0, dur, res, linear }; });
   }
   async path(pts, yaw, grip, dur) { for (const p of pts) await this.go(p, yaw, grip, dur * p.distanceTo(this.tip) / 2 + 0.25); }
   stop() { this.tw = null; }
   update(h) {
     const prev = this.tip.clone();
     if (this.tw) {
-      const tw = this.tw; tw.t += h; const k = Math.min(1, tw.t / tw.dur), e = ease(k);
+      const tw = this.tw; tw.t += h; const k = Math.min(1, tw.t / tw.dur), e = tw.linear ? k : ease(k);
       this.tip.lerpVectors(tw.a.tip, tw.b.tip, e);
       this.yaw = tw.a.yaw + angDiff(tw.a.yaw, tw.b.yaw) * e;
       this.grip = tw.a.grip + (tw.b.grip - tw.a.grip) * e;
@@ -572,6 +582,10 @@ const puller = new Arm(1, 'grip');
 const pusherBody = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -10, 0));
 const pusherCol = world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 0.06, 0.06).setFriction(0.3).setEnabled(false), pusherBody);
 let pusherOn = false;
+// the fist used in the demolition test: a heavy kinematic ball on the striking arm's hand
+const strikerBody = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -20, 0));
+const strikerCol = world.createCollider(RAPIER.ColliderDesc.ball(0.17).setFriction(0.5).setEnabled(false), strikerBody);
+let striker = null;     // { arm, dir }
 function setPusher(on) { pusherOn = on; pusherCol.setEnabled(on); if (!on) pusherBody.setTranslation(V3(0, -10, 0), false); }
 
 // ---------- kinematic driving ----------
@@ -1029,7 +1043,7 @@ function dailyConfig(d = new Date()) {
 function drawMenuInfo() {
   const c = dailyConfig(), best = RECS.daily[c.key];
   $('dailyInfo').innerHTML = `${c.shape !== 'classic' ? 'شكل ' + SHAPES[c.shape].label + ' · ' : ''}برج من <b>${c.layers}</b> طابقاً · ${ENVS[c.env]}${c.missing ? ` · ${c.missing} قطع ناقصة` : ''} · ${c.time} ثانية للدور<br>الهدف: انقل <b>${c.goal}</b> قطع دون أن يسقط${best != null ? `<br>أفضل نتيجتك اليوم: ${best} نقطة` : ''}<br><small>نفس التحدي للجميع اليوم</small>`;
-  $('records').innerHTML = `أفضل نقاط: <b>${RECS.bestPoints}</b> · أعلى برج: <b>${RECS.tallest}</b> طابقاً · أكثر قطع: <b>${RECS.bestBlocks}</b> · تحديات ناجحة: <b>${RECS.dailyWins}</b>`;
+  $('records').innerHTML = `أكبر هدم: <b>${RECS.bestDemo || 0}</b> قطعة · أفضل نقاط: <b>${RECS.bestPoints}</b> · أعلى برج: <b>${RECS.tallest}</b> طابقاً · أكثر قطع: <b>${RECS.bestBlocks}</b> · تحديات ناجحة: <b>${RECS.dailyWins}</b>`;
   const draw = (id, skins, key, apply) => {
     $(id).innerHTML = '';
     Object.entries(skins).forEach(([k, sk]) => {
@@ -1047,7 +1061,7 @@ function drawMenuInfo() {
 function turnTime() { const { top } = towerInfo(), base = G.mode === 'daily' ? G.daily.time : 25; return Math.max(8, Math.round(base - Math.max(0, top - (TOWER.layers - 1)) * 1.2)); }
 function startTimer() { G.timerMax = G.timeLeft = turnTime(); G.lastTick = 99; G.probes = 2; }
 function tickTimer(dt) {
-  const running = G.state === 'idle' || G.state === 'approach' || G.state === 'ready';
+  const running = G.mode !== 'demo' && (G.state === 'idle' || G.state === 'approach' || G.state === 'ready');
   const menuOpen = $('menu').classList.contains('show') || $('overlay').classList.contains('show');
   const el = $('timer');
   el.classList.toggle('paused', !running || menuOpen);
@@ -1063,6 +1077,7 @@ function tickTimer(dt) {
 }
 function checkCollapse() {
   if (G.state === 'over' || G.simT < G.graceT) return;
+  if (G.mode === 'demo') { if (!G.settled) { G.settled = true; blocks.forEach(b => b.restY = b.body.translation().y); } return; }
   if (!G.settled) { G.settled = true; blocks.forEach(b => b.restY = b.body.translation().y); return; }
   for (const b of blocks) {
     if (b.held) continue;
@@ -1079,6 +1094,7 @@ function reset() {
   applyEnv();
   if (RP) { RP = null; document.body.classList.remove('replaying'); controls.enabled = true; }
   REC.length = 0; G.pendingReplay = null;
+  G.aim = null; aimMark.visible = false; striker = null; strikerCol.setEnabled(false); $('strike').disabled = true;
   G.gen++; G.state = 'idle'; G.sel = null; G.held = null; G.score = 0; G.pushHeld = false; G.auto = false; G.simT = 0; G.settled = false;
   G.pushD = 0; G.dragTarget = null; G.shake = 0; G.snap = null; G.stuck = false; G.alignTarget = false;
   setPusher(false);
@@ -1100,7 +1116,7 @@ function buildScores() {
   });
 }
 function startGame(mode, players, rounds = 1) {
-  G.mode = mode; G.players = players.map(p => ({ ...p, pts: 0 }));
+  G.mode = mode; document.body.classList.toggle('demo', mode === 'demo'); G.players = players.map(p => ({ ...p, pts: 0 }));
   G.session = { rounds, round: 1, totals: players.map(() => 0) };
   $('menu').classList.remove('show'); reset();
 }
@@ -1235,6 +1251,7 @@ function substep(h) {
     const p = pusher.tip.clone().addScaledVector(dirOf(pusher.yaw), -0.03);
     drive(pusherBody, p, new THREE.Quaternion().setFromAxisAngle(Y, pusher.yaw));
   }
+  if (striker) drive(strikerBody, striker.arm.tip.clone().addScaledVector(striker.dir, -0.05), new THREE.Quaternion());
   // held block
   if (G.held) {
     if (G.alignTarget) {
@@ -1301,8 +1318,10 @@ function ui() {
     extracting: 'الذراع اليمنى تمسك القطعة وتسحبها…',
     placing: 'نقل القطعة ووضعها أعلى البرج…',
     settling: 'انتظار استقرار البرج…',
+    striking: '💥 الذراع تضرب…', watching: 'شاهد البرج يسقط…',
     over: G.endReason === 'win' ? 'نجحت في التحدي!' : G.endReason === 'time' ? 'انتهى الوقت!' : 'انهار البرج!'
   }[st];
+  if (G.mode === 'demo' && st === 'idle') { $('status').textContent = G.aim ? 'اختر القوة واضغط «اضرب»' : 'المس أي نقطة في البرج لتحدد مكان الضربة'; return; }
   $('status').textContent = multi() && st !== 'over' && !humanTurn() && (st === 'idle' || st === 'approach' || st === 'ready') ? `🤖 ${cur().name} يلعب…` : (multi() && st !== 'over' ? `${cur().name}: ` : '') + msg;
   const stepOn = { idle: 'select', approach: 'select', ready: ce ? 'pull' : 'push', extracting: 'pull', placing: 'place', settling: 'place' }[st];
   document.querySelectorAll('.steps i').forEach(i => i.classList.toggle('on', i.dataset.s === stepOn));
@@ -1429,6 +1448,69 @@ function replayFrame(dt) {
 }
 $('skipReplay').onclick = endReplay;
 
+// ---------- demolition test: aim, choose a force, strike, watch it fall ----------
+const aimMark = new THREE.Group();
+{ const ring = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.17, 32), new THREE.MeshBasicMaterial({ color: 0xff3b2f, side: THREE.DoubleSide, depthTest: false, transparent: true }));
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.045, 16), ring.material);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.32, 16), ring.material); cone.rotation.x = -Math.PI / 2; cone.position.z = 0.45;
+  aimMark.add(ring, dot, cone); aimMark.renderOrder = 10; aimMark.visible = false; scene.add(aimMark); }
+function aimAt(hit) {
+  // push straight into the face that was touched (horizontal only)
+  const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld); n.y = 0;
+  if (n.lengthSq() < 0.1) n.set(-hit.point.x, 0, -hit.point.z);   // top face: aim at the tower's middle
+  const dir = n.normalize().negate(), p = hit.point.clone();
+  G.aim = { p, dir };
+  aimMark.position.copy(p).addScaledVector(dir, -0.02); aimMark.lookAt(p.clone().addScaledVector(dir, -1)); aimMark.visible = true;
+  $('strike').disabled = false; $('status').textContent = 'اختر القوة واضغط «اضرب»'; buzz(10);
+}
+async function strike() {
+  if (G.mode !== 'demo' || G.state !== 'idle' || !G.aim) return;
+  initAudio();
+  const gen = G.gen, { p, dir } = G.aim, power = +$('power').value;
+  const arm = p.x < 0 ? pusher : puller, yaw = yawOf(dir), fist = arm === puller ? 1 : 0;
+  G.state = 'striking'; aimMark.visible = false; $('strike').disabled = true; ui();
+  // wind up out in front of the face, then drive straight through it
+  await arm.go(p.clone().addScaledVector(dir, -2.0).setY(Math.max(p.y, 0.4)), yaw, fist, 1.0); if (gen !== G.gen) return;
+  // a stronger blow is faster and follows through deeper
+  const reach = 0.06 * power + 0.025 * power * power;                 // 1 → a tap (4 mm), 5 → a shove, 10 → straight through
+  const end = p.clone().addScaledVector(dir, reach), speed = 2 + power * 1.3;
+  striker = { arm, dir }; strikerBody.setTranslation(V3(arm.tip.x, arm.tip.y, arm.tip.z), true); strikerCol.setEnabled(true);
+  G.strikeT = G.simT; wakeAll();
+  await arm.go(end, yaw, fist, arm.tip.distanceTo(end) / speed, true); if (gen !== G.gen) return;
+  haptic('collapse'); camShake = Math.max(camShake, 0.08 + power * 0.03);
+  await wait(0.15);
+  strikerCol.setEnabled(false); striker = null; strikerBody.setTranslation(V3(0, -20, 0), false);
+  arm.go(arm.home, arm === puller ? Math.PI : 0, 0, 1.2);
+  G.state = 'watching'; ui();
+  // let it fall for three seconds of physics, then replay it slowly
+  while (G.gen === gen && G.simT < G.strikeT + 3.2) await wait(0.1);
+  if (gen !== G.gen) return;
+  const st = demoStats(); G.demoStats = st;
+  bumpRecords(R => { R.bestDemo = Math.max(R.bestDemo || 0, st.fallen); R.games++; });
+  if (st.fallen >= 10) applause(Math.min(1.5, st.fallen / 25)); else if (st.fallen <= 1) groan();
+  startReplay(G.strikeT - 0.5, () => { if (gen === G.gen) showDemoResult(); });
+}
+function demoStats() {
+  let fallen = 0, far = 0, top = 0;
+  for (const b of blocks) {
+    const t = b.body.translation(), up = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(b));
+    if (t.y < b.restY - 0.4 || Math.abs(up.y) < 0.8) fallen++;
+    far = Math.max(far, Math.hypot(t.x, t.z)); top = Math.max(top, t.y + b.h / 2);
+  }
+  return { fallen, total: blocks.length, farCm: Math.round(far * 5), floors: Math.round(top / H) };
+}
+function showDemoResult() {
+  const s = G.demoStats; G.state = 'over'; ui();
+  $('nextRound').hidden = true; $('again').hidden = false;
+  $('overTitle').textContent = s.fallen >= s.total * 0.6 ? '💥 هدم كامل!' : s.fallen ? '💥 تجربة الهدم' : 'البرج صمد!';
+  $('final').innerHTML = `سقطت <b class="win">${s.fallen}</b> من ${s.total} قطعة<br>أبعد قطعة وصلت ${s.farCm} سم · بقي ${s.floors} طابقاً<br><small>أكبر هدم لك: ${RECS.bestDemo} قطعة</small>`;
+  $('overlay').classList.add('show');
+}
+$('power').oninput = () => { $('powerVal').textContent = $('power').value; };
+$('strike').onclick = strike;
+$('demoReset').onclick = () => reset();
+$('mDemo').onclick = () => { initAudio(); startGame('demo', [{ name: 'أنت' }]); };
+
 // ---------- touch & mouse gestures ----------
 // one finger: tap a block to choose it, drag the chosen block to push it, swipe anywhere else to turn the camera.
 // two fingers: turn the camera and pinch to zoom. (mouse: drag empty space to rotate, wheel to zoom)
@@ -1436,10 +1518,11 @@ controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const pointers = new Map(); let gesture = null;
 const cv = renderer.domElement;
-function pick(x, y) {
+function pickHit(x, y) {
   ndc.set(x / innerWidth * 2 - 1, -y / innerHeight * 2 + 1); ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObjects(blocks.map(b => b.mesh))[0]; return hit ? hit.object.userData.b : null;
+  return ray.intersectObjects(blocks.map(b => b.mesh))[0] || null;
 }
+function pick(x, y) { const hit = pickHit(x, y); return hit ? hit.object.userData.b : null; }
 const toScreen = v => { const p = v.clone().project(camera); return new THREE.Vector2((p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight); };
 function startDrag(g) {
   // screen-space direction in which a finger drag pushes the block out
@@ -1460,7 +1543,7 @@ cv.addEventListener('pointerdown', e => {
   const b = pick(e.clientX, e.clientY);
   gesture = { id: e.pointerId, x0: e.clientX, y0: e.clientY, b, mode: 'pending', mouse: e.pointerType === 'mouse' };
   if (b && b === G.sel && G.state === 'ready' && !G.auto && humanTurn()) startDrag(gesture);
-  else if (b && !G.auto && humanTurn() && (G.state === 'idle' || G.state === 'ready')) startPress(gesture);
+  else if (b && !G.auto && humanTurn() && G.mode !== 'demo' && (G.state === 'idle' || G.state === 'ready')) startPress(gesture);
 });
 cv.addEventListener('pointermove', e => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1481,6 +1564,7 @@ function pointerEnd(e) {
   if (g.mode === 'drag') { endDrag(e.type === 'pointerup'); return; }
   if (g.mode !== 'pending' || e.type !== 'pointerup') return;
   // a tap
+  if (G.mode === 'demo') { if (G.state === 'idle') { const hit = pickHit(e.clientX, e.clientY); if (hit) aimAt(hit); } return; }
   if (G.auto || !humanTurn() || !(G.state === 'idle' || G.state === 'ready')) return;
   const b = g.b; if (!b || b === G.sel) return;
   if (!canTake(b)) { $('status').textContent = 'لا يمكن أخذ قطعة من الطابقين العلويين'; return; }
@@ -1540,7 +1624,7 @@ resize();
 camera.position.copy(camAnim ? camAnim.p1 : camera.position); if (camAnim) { controls.target.copy(camAnim.t1); camAnim = null; }
 ui();
 $('loading').remove();
-window.__game = { G, SHAPES, placementTarget, capOf, tension, applause, groan, cheer, heartbeat, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
+window.__game = { G, strike, aimAt, pickHit, demoStats, SHAPES, placementTarget, capOf, tension, applause, groan, cheer, heartbeat, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
 requestAnimationFrame(frame);
 </script>
 <script>
