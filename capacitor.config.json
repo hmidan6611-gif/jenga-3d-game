@@ -1,6 +1,6 @@
 {
   "appId": "com.hmidan.robotower",
-  "appName": "روبو برج",
+  "appName": "Robo Tower",
   "webDir": "www",
   "android": { "backgroundColor": "#0a0b0e" }
 }
