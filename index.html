@@ -203,6 +203,7 @@
   <section data-panel="free">
     <p class="hint">أنت والبرج: اجمع أكبر عدد من النقاط قبل أن يسقط.</p>
     <button id="m1">ابدأ</button>
+    <button id="mTable" class="ghost">📦 رتّب على الطاولة</button>
     <button id="mDemo" class="ghost">💥 تجربة الهدم</button>
   </section>
   <section data-panel="match" hidden>
@@ -444,10 +445,15 @@ function towerInfo(exclude) {
   return { layers, top, topArr: layers.get(top) };
 }
 function canTake(b) {
+  if (b.layer < 0) return false;
   const { top, topArr } = towerInfo();
   return layerOf(b) < (topArr.length >= capOf(top) ? top : top - 1);
 }
 function placementTarget(exclude) {
+  if (G.mode === 'table' && G.tablePlaced < TABLE_N) {
+    const c = tableSpot(G.tablePlaced); c.y = exclude.h / 2 + 0.012;
+    return { c, axis: new THREE.Vector3(1, 0, 0), layer: -10 - G.tablePlaced, table: true };
+  }
   const { top, topArr, layers } = towerInfo(exclude);
   const topX = isAxisX(topArr[0]);
   const lat = (b, ax) => { const t = b.body.translation(); return ax ? t.z : t.x; };   // across the block
@@ -951,7 +957,7 @@ async function extract() {
   const tgt = placementTarget(b);
   const yawP = yawOf(tgt.axis.clone().negate());
   const tipT = tgt.c.clone().addScaledVector(tgt.axis, b.len / 2 - 0.15);
-  const lift = Math.max(tgt.c.y + 1.0, outTip.y + 0.5);
+  const lift = tgt.table ? Math.max(towerTopY() + 0.8, outTip.y + 0.5) : Math.max(tgt.c.y + 1.0, outTip.y + 0.5);
   G.alignTarget = true;
   await puller.go(new THREE.Vector3(outTip.x, lift, outTip.z), yawIn, 1, 1.0); if (gen !== G.gen) return;
   await puller.go(new THREE.Vector3(tipT.x, lift, tipT.z), yawP, 1, 1.4); if (gen !== G.gen) return;
@@ -966,6 +972,10 @@ async function extract() {
   if (G.mode === 'daily' && G.score >= G.daily.goal) { endRound('win'); return; }
   puller.go(puller.home, Math.PI, 0, 1.0);
   await wait(1.2); if (gen !== G.gen) return;
+  if (tgt.table && G.state === 'settling') {
+    scoreSpot(b, G.tablePlaced); G.tablePlaced++; paintSpots(); ui();
+    if (G.tablePlaced >= TABLE_N) { tableFinale(); return; }
+  }
   if (G.state === 'settling') { G.state = 'idle'; if (multi()) nextTurn(); else startTimer(); ui(); }
 }
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
@@ -1133,7 +1143,7 @@ function tickTimer(dt) {
 }
 function checkCollapse() {
   if (G.state === 'over' || G.simT < G.graceT) return;
-  if (G.mode === 'demo') { if (!G.settled) { G.settled = true; blocks.forEach(b => b.restY = b.body.translation().y); } return; }
+  if (G.mode === 'demo' || G.finale) { if (!G.settled) { G.settled = true; blocks.forEach(b => b.restY = b.body.translation().y); } return; }
   if (!G.settled) { G.settled = true; blocks.forEach(b => b.restY = b.body.translation().y); return; }
   for (const b of blocks) {
     if (b.held) continue;
@@ -1150,6 +1160,7 @@ function reset() {
   applyEnv();
   if (RP) { RP = null; document.body.classList.remove('replaying'); controls.enabled = true; }
   REC.length = 0; G.pendingReplay = null;
+  G.tablePlaced = 0; G.tableAcc = []; G.finale = false; paintSpots();
   G.aim = null; aimMark.visible = false; striker = null; strikerCol.setEnabled(false); $('strike').disabled = true;
   G.gen++; G.state = 'idle'; G.sel = null; G.held = null; G.score = 0; G.pushHeld = false; G.auto = false; G.simT = 0; G.settled = false;
   G.pushD = 0; G.dragTarget = null; G.shake = 0; G.snap = null; G.stuck = false; G.alignTarget = false;
@@ -1437,6 +1448,8 @@ function ui() {
     striking: '💥 الذراع تضرب…', watching: 'شاهد البرج يسقط…',
     over: G.endReason === 'win' ? 'نجحت في التحدي!' : G.endReason === 'time' ? 'انتهى الوقت!' : 'انهار البرج!'
   }[st];
+  if (G.mode === 'table' && st === 'idle' && !G.finale) { $('status').textContent = `المهمة: انقل ${TABLE_N} قطع إلى الأماكن المحددة على الطاولة (${G.tablePlaced}/${TABLE_N})`; document.querySelectorAll('.steps i').forEach(i => i.classList.toggle('on', i.dataset.s === 'select')); return; }
+  if (G.finale && st === 'idle') return;
   if (G.mode === 'demo' && st === 'idle') { $('status').textContent = G.aim ? 'اختر القوة واضغط «اضرب»' : 'المس أي نقطة في البرج لتحدد مكان الضربة'; return; }
   $('status').textContent = multi() && st !== 'over' && !humanTurn() && (st === 'idle' || st === 'approach' || st === 'ready') ? `🤖 ${cur().name} يلعب…` : (multi() && st !== 'over' ? `${cur().name}: ` : '') + msg;
   const stepOn = { idle: 'select', approach: 'select', ready: ce ? 'pull' : 'push', extracting: 'pull', placing: 'place', settling: 'place' }[st];
@@ -1579,10 +1592,11 @@ function aimAt(hit) {
   aimMark.position.copy(p).addScaledVector(dir, -0.02); aimMark.lookAt(p.clone().addScaledVector(dir, -1)); aimMark.visible = true;
   $('strike').disabled = false; $('status').textContent = 'اختر القوة واضغط «اضرب»'; buzz(10);
 }
-async function strike() {
-  if (G.mode !== 'demo' || G.state !== 'idle' || !G.aim) return;
+async function strike(opt) {
+  const auto = opt && opt.p;
+  if (!auto && (G.mode !== 'demo' || G.state !== 'idle' || !G.aim)) return;
   initAudio();
-  const gen = G.gen, { p, dir } = G.aim, power = +$('power').value;
+  const gen = G.gen, { p, dir } = auto ? opt : G.aim, power = auto ? opt.power : +$('power').value;
   const arm = p.x < 0 ? pusher : puller, yaw = yawOf(dir), fist = arm === puller ? 1 : 0;
   G.state = 'striking'; aimMark.visible = false; $('strike').disabled = true; ui();
   // wind up out in front of the face, then drive straight through it
@@ -1602,9 +1616,9 @@ async function strike() {
   while (G.gen === gen && G.simT < G.strikeT + 3.2) await wait(0.1);
   if (gen !== G.gen) return;
   const st = demoStats(); G.demoStats = st;
-  bumpRecords(R => { R.bestDemo = Math.max(R.bestDemo || 0, st.fallen); R.games++; });
+  if (!auto) bumpRecords(R => { R.bestDemo = Math.max(R.bestDemo || 0, st.fallen); R.games++; });
   if (st.fallen >= 10) applause(Math.min(1.5, st.fallen / 25)); else if (st.fallen <= 1) groan();
-  startReplay(G.strikeT - 0.5, () => { if (gen === G.gen) showDemoResult(); });
+  startReplay(G.strikeT - 0.5, () => { if (gen === G.gen) (auto && opt.done ? opt.done : showDemoResult)(); });
 }
 function demoStats() {
   let fallen = 0, far = 0, top = 0;
@@ -1623,9 +1637,57 @@ function showDemoResult() {
   $('overlay').classList.add('show');
 }
 $('power').oninput = () => { $('powerVal').textContent = $('power').value; };
-$('strike').onclick = strike;
+$('strike').onclick = () => strike();
 $('demoReset').onclick = () => reset();
 $('mDemo').onclick = () => { initAudio(); startGame('demo', [{ name: 'أنت' }]); };
+
+// ---------- table task: lay three blocks in the marked places, then the arm shoves the tower ----------
+const TABLE_N = 3;
+const tableSpot = k => new THREE.Vector3(1.25, 0, 1.75 + k * 0.66);
+const spots = [];
+for (let k = 0; k < TABLE_N; k++) {
+  const c = tableSpot(k), grp = new THREE.Group();
+  const fill = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 0.6), new THREE.MeshBasicMaterial({ color: 0x4c8dff, transparent: true, opacity: 0.16, depthWrite: false }));
+  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.62, 0.6)), new THREE.LineBasicMaterial({ color: 0x7fb0ff, transparent: true }));
+  const num = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); x.fillStyle = '#7fb0ff'; x.font = 'bold 44px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(k + 1), 32, 34);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.28), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false })); m.position.set(-0.95, 0, 0); return m; })();
+  grp.add(fill, edge, num); grp.rotation.x = -Math.PI / 2; grp.position.set(c.x, 0.004, c.z); grp.visible = false; scene.add(grp);
+  spots.push({ grp, fill, edge });
+}
+function paintSpots() {
+  spots.forEach((sp, k) => {
+    sp.grp.visible = G.mode === 'table';
+    const done = k < (G.tablePlaced || 0), next = k === (G.tablePlaced || 0);
+    sp.fill.material.color.set(done ? 0x3ccf8e : 0x4c8dff); sp.edge.material.color.set(done ? 0x3ccf8e : 0x7fb0ff);
+    sp.fill.material.opacity = done ? 0.28 : next ? 0.22 : 0.1; sp.edge.material.opacity = next || done ? 1 : 0.4;
+  });
+}
+const towerTopY = () => Math.max(0, ...blocks.filter(b => b.layer >= 0 && !b.held).map(b => b.body.translation().y + b.h / 2));
+// after a block is laid on the table: how close to the middle of its place did it land?
+function scoreSpot(b, k) {
+  const c = tableSpot(k), t = b.body.translation(), d = Math.hypot(t.x - c.x, t.z - c.z);
+  const acc = Math.max(0, 1 - d / 0.3), bonus = Math.round(20 * acc);
+  cur().pts += bonus; G.points = cur().pts; G.tableAcc.push(acc);
+  toast(`دقة ${Math.round(acc * 100)}%`, acc > 0.8 ? '#3ccf8e' : '#ffb340', `مكان ${k + 1} من ${TABLE_N} · +${bonus}`);
+}
+async function tableFinale() {
+  G.finale = true; G.state = 'idle'; ui();
+  $('status').textContent = '✔ اكتملت المهمة — الحركة الأخيرة: دفع البرج!';
+  await wait(1.6);
+  // aim at the front face, a little below the middle of the tower
+  const top = towerTopY(), y = top * 0.42, front = Math.max(...blocks.filter(b => b.layer >= 0 && Math.abs(b.body.translation().y - y) < H).map(b => {
+    const t = b.body.translation(); return t.z + (isAxisX(b) ? W / 2 : b.len / 2); }), 0.5);
+  strike({ p: new THREE.Vector3(0.05, y, front), dir: new THREE.Vector3(0, 0, -1), power: 6, done: showTableResult });
+}
+function showTableResult() {
+  const s = G.demoStats, acc = G.tableAcc.length ? G.tableAcc.reduce((a, b) => a + b, 0) / G.tableAcc.length : 0;
+  bumpRecords(R => { R.games++; R.bestPoints = Math.max(R.bestPoints, G.points); });
+  G.state = 'over'; ui(); $('nextRound').hidden = true; $('again').hidden = false;
+  $('overTitle').textContent = '🎉 أكملت المهمة!';
+  $('final').innerHTML = `وضعت ${TABLE_N} قطع على الطاولة بدقة <b class="win">${Math.round(acc * 100)}%</b> · ${G.points} نقطة<br>ثم أسقطت الدفعة الأخيرة ${s.fallen} من ${s.total} قطعة`;
+  $('overlay').classList.add('show'); cheer();
+}
+$('mTable').onclick = () => { initAudio(); startGame('table', [{ name: 'أنت' }]); };
 
 // ---------- touch & mouse gestures ----------
 // one finger: tap a block to choose it, drag the chosen block to push it, swipe anywhere else to turn the camera.
