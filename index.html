@@ -225,7 +225,9 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 120);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
-controls.maxPolarAngle = Math.PI * 0.49; controls.minDistance = 3; controls.maxDistance = 40;
+// free orbit all the way round: unlimited horizontally, from straight above to straight below
+controls.minPolarAngle = 0.01; controls.maxPolarAngle = Math.PI - 0.01; controls.minDistance = 3; controls.maxDistance = 40;
+controls.rotateSpeed = 0.9;
 controls.target.set(0, 3, 0);
 
 // lights
@@ -1234,6 +1236,8 @@ function setView(v) {
     target.y = Math.max(target.y, 0.8);
     pos = target.clone().add(new THREE.Vector3(-2.6, 1.6, 3.6).multiplyScalar(portrait ? 1.35 : 1));
   }
+  // drop any momentum left from a fling, so the camera stops exactly on the chosen view
+  controls.enableDamping = false; controls.update(); controls.enableDamping = true;
   camAnim = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: target, k: 0 };
 }
 document.querySelectorAll('#views button').forEach(b => b.onclick = () => setView(b.dataset.v));
@@ -1251,7 +1255,7 @@ function ui() {
   $('auto').hidden = multi();
   $('auto').classList.toggle('on', G.auto); $('auto').textContent = G.auto ? 'إيقاف' : 'تلقائي';
   const msg = {
-    idle: 'المس قطعة لاختيارها · اضغط مطوّلاً لتتحسّسها · إصبعان للكاميرا',
+    idle: 'المس قطعة لاختيارها · اضغط مطوّلاً لتتحسّسها · اسحب في الفراغ لتدوير الكاميرا',
     approach: 'الذراع اليسرى تتجه نحو القطعة…',
     ready: ce ? (G.dragTarget != null ? 'ممتاز! ارفع إصبعك لتسحبها الذراع' : 'ممتاز! القطعة بارزة — اضغط «اسحب وضع»') : G.shake > 0.15 ? 'احذر! البرج يتحرك — القطعة مشدودة، جرّب غيرها' : G.stuck ? 'القطعة عالقة! اختر قطعة أخرى' : 'اسحب القطعة الزرقاء بإصبعك لتدفعها (أو اضغط مطوّلاً «ادفع»)',
     extracting: 'الذراع اليمنى تمسك القطعة وتسحبها…',
@@ -1381,9 +1385,9 @@ function replayFrame(dt) {
 $('skipReplay').onclick = endReplay;
 
 // ---------- touch & mouse gestures ----------
-// one finger: tap a block to choose it, then drag that block to push it out.
-// two fingers: rotate the camera and pinch to zoom. (mouse: drag empty space to rotate, wheel to zoom)
-controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE };
+// one finger: tap a block to choose it, drag the chosen block to push it, swipe anywhere else to turn the camera.
+// two fingers: turn the camera and pinch to zoom. (mouse: drag empty space to rotate, wheel to zoom)
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const pointers = new Map(); let gesture = null;
 const cv = renderer.domElement;
@@ -1422,8 +1426,7 @@ cv.addEventListener('pointermove', e => {
     G.dragTarget = THREE.MathUtils.clamp(gesture.d0 + (dx * gesture.dir.x + dy * gesture.dir.y) / gesture.ppu, 0, PUSH_MAX);
   } else if (gesture.mode === 'pending' && Math.hypot(dx, dy) > 8) {
     stopPress(gesture);
-    gesture.mode = gesture.mouse ? 'camera' : 'done';      // a stray one-finger swipe does nothing
-    if (gesture.mouse) toFree();
+    gesture.mode = 'camera'; toFree();                       // a one-finger swipe turns the camera
   }
 });
 function pointerEnd(e) {
@@ -1464,7 +1467,7 @@ function frame(now) {
   pusher.solve(); puller.solve();
   checkCollapse();
   if (camAnim) {
-    camAnim.k = Math.min(1, camAnim.k + dt / 1.1); const e = ease(camAnim.k);
+    camAnim.k = Math.min(1, camAnim.k + Math.min(realDt, 0.1) / 1.1); const e = ease(camAnim.k);   // real time, same on slow phones
     camera.position.lerpVectors(camAnim.p0, camAnim.p1, e); controls.target.lerpVectors(camAnim.t0, camAnim.t1, e);
     if (camAnim.k >= 1) camAnim = null;
   }
