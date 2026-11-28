@@ -1715,28 +1715,48 @@ function endDrag(release) {
   controls.enabled = true; G.dragTarget = null; ui();
   if (release && canExtract() && !G.auto) extract();
 }
+// a second finger always hands control back to the camera (this runs before the camera's own handler)
+cv.addEventListener('pointerdown', () => { if (pointers.size >= 1) controls.enabled = true; }, { capture: true });
 cv.addEventListener('pointerdown', e => {
   initAudio(); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size > 1) { if (gesture) stopPress(gesture); if (gesture?.mode === 'drag') endDrag(false); gesture = { mode: 'camera' }; toFree(); return; }
   const b = pick(e.clientX, e.clientY);
   gesture = { id: e.pointerId, x0: e.clientX, y0: e.clientY, b, mode: 'pending', mouse: e.pointerType === 'mouse' };
+  if (b) { try { cv.setPointerCapture(e.pointerId); } catch {} }   // keep following the finger over the buttons
   if (b && b === G.sel && G.state === 'ready' && !G.auto && humanTurn()) startDrag(gesture);
   else if (b && !G.auto && humanTurn() && G.mode !== 'demo' && (G.state === 'idle' || G.state === 'ready')) startPress(gesture);
 });
 cv.addEventListener('pointermove', e => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (!gesture || gesture.id !== e.pointerId) return;
+  // a finger that started on a block never turns the camera (this runs before the camera's handler)
+  if (gesture.b && pointers.size === 1) controls.enabled = false;
+  // the block was dragged before the arm reached it: start pushing as soon as the arm is in place
+  if (gesture.mode === 'waitDrag') {
+    if (G.state === 'ready' && G.sel === gesture.b) { gesture.x0 = e.clientX; gesture.y0 = e.clientY; startDrag(gesture); }
+    else if (!(G.state === 'approach' && G.sel === gesture.b)) gesture.mode = 'done';
+    return;
+  }
   const dx = e.clientX - gesture.x0, dy = e.clientY - gesture.y0;
   if (gesture.mode === 'drag') {
     if (G.state !== 'ready') { endDrag(false); gesture.mode = 'done'; return; }
     G.dragTarget = THREE.MathUtils.clamp(gesture.d0 + (dx * gesture.dir.x + dy * gesture.dir.y) / gesture.ppu, 0, PUSH_MAX);
-  } else if (gesture.mode === 'pending' && Math.hypot(dx, dy) > 8) {
-    stopPress(gesture);
-    gesture.mode = 'camera'; toFree();                       // a one-finger swipe turns the camera
+  } else if (gesture.mode === 'pending' && Math.hypot(dx, dy) > 4 && gesture.lp) {
+    stopPress(gesture); gesture.lp = null;                    // a long press means holding still: moving cancels it
+  }
+  if (gesture.mode === 'pending' && Math.hypot(dx, dy) > 8) {
+    const b = gesture.b;
+    if (!b) { gesture.mode = 'camera'; toFree(); return; }   // a swipe on empty space turns the camera
+    // dragging a block: choose it if needed, then push it once the arm arrives
+    const free = !G.auto && humanTurn() && G.mode !== 'demo';
+    if (free && b === G.sel && G.state === 'approach') gesture.mode = 'waitDrag';
+    else if (free && b !== G.sel && (G.state === 'idle' || G.state === 'ready') && canTake(b)) { select(b); gesture.mode = 'waitDrag'; }
+    else gesture.mode = 'done';
   }
 });
 function pointerEnd(e) {
   pointers.delete(e.pointerId);
+  if (!pointers.size && G.dragTarget == null) controls.enabled = true;
   const g = gesture; if (!g || g.id !== e.pointerId) { if (!pointers.size) gesture = null; return; }
   gesture = null; stopPress(g);
   if (g.mode === 'drag') { endDrag(e.type === 'pointerup'); return; }
