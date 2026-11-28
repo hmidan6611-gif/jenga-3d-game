@@ -128,9 +128,35 @@
     background:rgba(8,12,20,.72);border:1px solid rgba(127,176,255,.45);border-radius:6px;padding:2px 5px;white-space:nowrap}
   #jlabels div::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:10px;background:rgba(127,176,255,.6)}
   body.replaying #hud, body.replaying #jlabels{display:none}
-  .card .tabs button{padding:8px 10px}
+  .card .tabs button{padding:8px 9px}
+  .card.menu .tabs{flex-wrap:wrap;justify-content:center;row-gap:2px}
+  .card.menu .cfg.off{display:none}
   .coinbar{font-size:18px;font-weight:800} .coinbar b{color:#ffd54a}
   #shopList{display:grid;gap:8px}
+  .lvlgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;max-height:280px;overflow-y:auto;padding:2px}
+  .card button.lvl{display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0 5px;background:#0f1116;color:var(--text);border:1px solid var(--line);border-radius:10px;font-size:15px}
+  .card button.lvl small{font-size:10px;letter-spacing:-1px;line-height:1}
+  .card button.lvl.on{border-color:#ffd54a;box-shadow:0 0 0 1px #ffd54a}
+  .card button.lvl.locked{opacity:.35;cursor:default}
+  .st{font-style:normal;color:#3a3d45} .st.on{color:#ffd54a}
+  .stars{font-size:40px;letter-spacing:6px;margin:2px 0 6px;line-height:1.1} .stars .st.on{text-shadow:0 0 14px rgba(255,213,74,.55)}
+  #lvlInfo b{color:var(--text)}
+  #goal{position:fixed;top:calc(env(safe-area-inset-top) + 96px);right:16px;background:var(--panel);border:1px solid #ffd54a;border-radius:12px;padding:6px 10px;font-weight:800;font-size:14px;pointer-events:none;font-variant-numeric:tabular-nums}
+  #goal[hidden]{display:none}
+  #tut{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 136px);transform:translateX(-50%);width:min(420px,92vw);z-index:5;pointer-events:none}
+  #tut[hidden]{display:none}
+  #tut .tc{pointer-events:auto;background:rgba(21,23,28,.95);border:1px solid #ffd54a;border-radius:16px;padding:12px 14px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+  #tut .tn{font-size:11px;color:#ffd54a;font-weight:700;margin-bottom:2px}
+  #tut b{display:block;font-size:16px;margin-bottom:4px}
+  #tut p{margin:0 0 10px;color:#cfd3da;font-size:14px;line-height:1.6}
+  #tut .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+  #tut button{font:inherit;font-weight:700;font-size:14px;border:0;border-radius:10px;padding:8px 16px;background:#ffd54a;color:#111;cursor:pointer}
+  #tut button.ghost{background:var(--chip);color:var(--text)}
+  #tut button[hidden]{display:none}
+  #tutRing{position:fixed;left:0;top:0;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;border:3px solid #ffd54a;box-shadow:0 0 0 5px rgba(255,213,74,.22),0 0 18px rgba(255,213,74,.5);pointer-events:none;display:none;z-index:4;animation:tpulse 1.1s ease-in-out infinite}
+  @keyframes tpulse{50%{transform:scale(1.22);opacity:.65}}
+  #tutHand{position:fixed;left:0;top:0;font-size:34px;pointer-events:none;display:none;z-index:4;margin:-4px 0 0 -14px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+  body.tut #timer{display:none} body.tut #status{visibility:hidden}
   #flagSearch{font:inherit;font-size:15px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0e0f13;color:var(--text);width:100%}
   .shopgrid.flags{max-height:420px;overflow-y:auto;padding:2px}
   .shopgrid.flags .shopcard span{font-size:12px;line-height:1.3}
@@ -185,6 +211,9 @@
   </div>
 </header>
 <div id="timer" class="paused"><span>⏱</span><span id="tnum">25</span><div class="tbar"><div></div></div><span id="probes">👆2</span></div>
+<div id="goal" hidden></div>
+<div id="tut" hidden><div class="tc"><div class="tn" id="tutN"></div><b id="tutT"></b><p id="tutP"></p><div class="row"><button id="tutNext">التالي</button><button id="tutSkip" class="ghost">تخطّي الشرح</button></div></div></div>
+<div id="tutRing"></div><div id="tutHand">👆</div>
 <div id="press"></div>
 <div id="coinPop"></div>
 <div id="hud" dir="ltr">
@@ -224,12 +253,19 @@
 <div id="menu" class="show"><div class="card menu">
   <button id="langBtn" class="ghost small langbtn">🌐 English</button>
   <h2>روبو برج</h2><p>اسحب القطع من البرج دون أن يسقط</p>
-  <div class="seg tabs" id="tabs"><button data-tab="free" class="on">لعب حر</button><button data-tab="match">مباراة</button><button data-tab="daily">تحدي اليوم</button><button data-tab="shop">المتجر 🪙</button></div>
+  <div class="seg tabs" id="tabs"><button data-tab="free" class="on">لعب حر</button><button data-tab="levels">المراحل ⭐</button><button data-tab="match">مباراة</button><button data-tab="daily">تحدي اليوم</button><button data-tab="shop">المتجر 🪙</button></div>
   <section data-panel="free">
     <p class="hint">أنت والبرج: اجمع أكبر عدد من النقاط قبل أن يسقط.</p>
     <button id="m1">ابدأ</button>
+    <button id="mTut" class="ghost">🎓 تعلّم اللعب</button>
     <button id="mTable" class="ghost">📦 رتّب على الطاولة</button>
     <button id="mDemo" class="ghost">💥 تجربة الهدم</button>
+  </section>
+  <section data-panel="levels" hidden>
+    <div class="coinbar" id="lvlStars"></div>
+    <div class="lvlgrid" id="lvlGrid"></div>
+    <div id="lvlInfo" class="hint"></div>
+    <button id="startLevel">ابدأ المرحلة</button>
   </section>
   <section data-panel="match" hidden>
     <div id="plist"></div>
@@ -247,10 +283,10 @@
     <div id="dailyInfo" class="hint"></div>
     <button id="startDaily">ابدأ التحدي</button>
   </section>
-  <div class="label">شكل البرج</div>
-  <div class="seg shapes" id="shapes"></div>
-  <div class="label">البيئة</div>
-  <div class="seg envs" id="envs"></div>
+  <div class="label cfg">شكل البرج</div>
+  <div class="seg shapes cfg" id="shapes"></div>
+  <div class="label cfg">البيئة</div>
+  <div class="seg envs cfg" id="envs"></div>
   <div id="records" class="hint"></div>
 </div></div>
 <div id="toast"></div>
@@ -267,7 +303,7 @@ await RAPIER.init();
 // ---------- language: Arabic or English (first visit follows the phone's language) ----------
 let LANG = 'ar';
 try { LANG = localStorage.getItem('robo-lang') || ((navigator.language || '').toLowerCase().startsWith('ar') ? 'ar' : 'en'); } catch { LANG = (navigator.language || '').toLowerCase().startsWith('ar') ? 'ar' : 'en'; }
-const EN = {"روبو برج": "Robo Tower", "تحكّم دقيق بذراعين آليين": "Precision play with two robot arms", "النقاط": "Points", "الطوابق": "Floors", "الصوت": "Sound", "الاهتزاز": "Vibration", "بيانات الروبوت": "Robot data", "● إعادة بطيئة": "● Slow-motion replay", "تخطّي": "Skip", "اختر": "Choose", "ادفع": "Push", "اسحب": "Pull", "ضع": "Place", "جارٍ التحميل…": "Loading…", "البروز": "Sticking out", "اهتزاز البرج": "Tower shake", "الذراعان": "Arms", "قريب": "Close", "علوي": "Top", "حر": "Free", "القوة": "Force", "اضرب 💥": "Strike 💥", "برج جديد": "New tower", "ادفع ✋": "Push ✋", "اسحب وضع": "Pull & place", "تلقائي": "Auto", "إيقاف": "Stop", "إعادة": "Restart", "انهار البرج!": "The tower fell!", "نقلت 0 قطعة": "Moved 0 blocks", "العب مجدداً": "Play again", "الجولة التالية": "Next round", "القائمة": "Menu", "اسحب القطع من البرج دون أن يسقط": "Pull blocks out without the tower falling", "لعب حر": "Free play", "مباراة": "Match", "تحدي اليوم": "Daily", "المتجر 🪙": "Shop 🪙", "أنت والبرج: اجمع أكبر عدد من النقاط قبل أن يسقط.": "You against the tower: score as many points as you can before it falls.", "ابدأ": "Start", "📦 رتّب على الطاولة": "📦 Table task", "💥 تجربة الهدم": "💥 Demolition test", "+ إضافة لاعب": "+ Add player", "جولة واحدة": "One round", "أفضل من 5 جولات": "Best of 5 rounds", "ابدأ المباراة": "Start match", "رصيدك": "Balance", "تكسب العملات من كل قطعة تنقلها، والفوز بتحدي اليوم، وإكمال مهمة الطاولة، وتجربة الهدم.": "Earn coins for every block you move, winning the daily challenge, finishing the table task and the demolition test.", "ابدأ التحدي": "Start challenge", "شكل البرج": "Tower shape", "البيئة": "Environment", "جارٍ تحميل المحرك ثلاثي الأبعاد…": "Loading the 3D engine…", "كلاسيكي": "Classic", "الهرم": "Pyramid", "الساعة الرملية": "Hourglass", "الهرم المقلوب": "Inverted pyramid", "المفرّغ": "Hollow", "العملاق": "Giant", "ذهبية": "Gold", "زجاجية": "Glass", "معدنية": "Steel", "عادي": "Normal", "طاولة تهتز": "Shaking table", "رياح": "Wind", "جاذبية القمر": "Moon gravity", "آلي سهل": "CPU easy", "آلي متوسط": "CPU medium", "آلي خبير": "CPU expert", "أنت": "You", "اللاعب {0}": "Player {0}", "اسم اللاعب {0}": "Player {0} name", "نوع اللاعب": "Player type", "إنسان": "Human", "حذف": "Remove", "قطعة": "block", "قطع": "blocks", "من الأسفل": "Low", "مشدودة": "Tight", "نصف مشدودة": "Half-tight", "يد ثابتة": "Steady hand", "ذهبية ×2": "Gold ×2", "رخوة": "Loose", "لا تحسّس متبقٍ هذا الدور": "No feels left this turn", "تحسّس متبقٍ: {0}": "Feels left: {0}", "لا يمكن أخذ قطعة من الطابقين العلويين": "You can't take a block from the top two floors", "الفوز": "win", "المهمة": "task", "انتهى وقت {0}!": "{0} ran out of time!", "{0} أسقط البرج!": "{0} knocked the tower down!", "🤝 تعادل:": "🤝 Draw:", " و ": " and ", "🏆 بطل الجلسة:": "🏆 Session champion:", "🏆 الفائز:": "🏆 Winner:", "الجولة {0} من {1} — {2} يخسر نقاط الجولة": "Round {0} of {1} — {2} loses this round’s points", "🎉 نجحت في تحدي اليوم!": "🎉 Daily challenge complete!", "انتهى الوقت!": "Time's up!", "{0} نقطة · نقلت {1} {2}": "{0} points · moved {1} {2}", "دور {0}": "{0}'s turn", "⚠️ هزة!": "⚠️ Tremor!", "ألوان القطع": "Block colours", "ألوان": "Colours", "طبيعي": "Natural", "جوز": "Walnut", "باستيل": "Pastel", "رخام": "Marble", "أبنوس": "Ebony", "نيون": "Neon", "الأذرع": "Arms", "أبيض": "White", "كربون": "Carbon", "برتقالي": "Orange", "ذهبي": "Gold", "الطاولة": "Table", "داكنة": "Dark", "خشب": "Wood", "قماش أخضر": "Green felt", "زجاج أسود": "Black glass", "الأجواء": "Backdrop", "ليلي": "Night", "غروب": "Sunset", "استوديو": "Studio", "فضاء": "Space", "✓ مستخدم": "✓ In use", "استخدام": "Use", "تأكيد الشراء؟": "Confirm?", "تحتاج {0} عملة إضافية — العب واجمع المزيد": "You need {0} more coins — play to earn more", "اشتريت «{0}» واستُخدم الآن": "Bought “{0}” — now in use", "أعلام الدول ({0}) — 🪙 {1} لكل علم": "Country flags ({0}) — 🪙 {1} each", "ابحث عن دولة…": "Search a country…", "ابحث عن دولة": "Search a country", "اشتريت علم {0} وتلوّن البرج بألوانه": "Bought the flag of {0} — the tower now wears its colours", "لا توجد دولة بهذا الاسم": "No country by that name", "شكل {0}": "Shape: {0}", "برج من <b>{0}</b> طابقاً": "Floors: <b>{0}</b>", "{0} قطع ناقصة": "Missing blocks: {0}", "{0} ثانية للدور": "Turn time: {0} s", "الهدف: انقل <b>{0}</b> قطع دون أن يسقط": "Goal: move <b>{0}</b> blocks without it falling", "أفضل نتيجتك اليوم: {0} نقطة": "Your best today: {0} points", "نفس التحدي للجميع اليوم": "The same challenge for everyone today", "أكبر هدم: <b>{0}</b> قطعة · أفضل نقاط: <b>{1}</b> · أعلى برج: <b>{2}</b> طابقاً · أكثر قطع: <b>{3}</b> · تحديات ناجحة: <b>{4}</b>": "Biggest demolition: <b>{0}</b> blocks · Best score: <b>{1}</b> · Tallest tower: <b>{2}</b> floors · Most blocks: <b>{3}</b> · Challenges won: <b>{4}</b>", "المس قطعة لاختيارها · اضغط مطوّلاً لتتحسّسها · اسحب في الفراغ لتدوير الكاميرا": "Tap a block to choose it · long-press to feel it · swipe empty space to turn the camera", "الذراع اليسرى تتجه نحو القطعة…": "The left arm is moving to the block…", "ممتاز! ارفع إصبعك لتسحبها الذراع": "Great! Lift your finger and the arm pulls it out", "ممتاز! القطعة بارزة — اضغط «اسحب وضع»": "Great! The block sticks out — press “Pull & place”", "احذر! البرج يتحرك — القطعة مشدودة، جرّب غيرها": "Careful! The tower is moving — this block is tight, try another", "القطعة عالقة! اختر قطعة أخرى": "The block is stuck! Choose another one", "اسحب القطعة الزرقاء بإصبعك لتدفعها (أو اضغط مطوّلاً «ادفع»)": "Drag the blue block with your finger to push it (or hold “Push”)", "الذراع اليمنى تمسك القطعة وتسحبها…": "The right arm grips the block and pulls it out…", "نقل القطعة ووضعها أعلى البرج…": "Carrying the block to the top of the tower…", "انتظار استقرار البرج…": "Waiting for the tower to settle…", "💥 الذراع تضرب…": "💥 The arm strikes…", "شاهد البرج يسقط…": "Watch the tower fall…", "نجحت في التحدي!": "Challenge complete!", "المهمة: انقل {0} قطع إلى الأماكن المحددة على الطاولة ({1}/{0})": "Task: move {0} blocks to the marked places on the table ({1}/{0})", "اختر القوة واضغط «اضرب»": "Choose a force and press “Strike”", "المس أي نقطة في البرج لتحدد مكان الضربة": "Tap anywhere on the tower to aim the strike", "🤖 {0} يلعب…": "🤖 {0} is playing…", "💥 هدم كامل!": "💥 Total demolition!", "البرج صمد!": "The tower held!", "سقطت <b class=\"win\">{0}</b> من {1} قطعة<br>أبعد قطعة وصلت {2} سم · بقي {3} طابقاً<br><small>أكبر هدم لك: {4} قطعة</small>": "<b class=\"win\">{0}</b> of {1} blocks fell<br>The farthest went {2} cm · {3} floors left standing<br><small>Your biggest demolition: {4} blocks</small>", "دقة {0}%": "Accuracy {0}%", "مكان {0} من {1} · +{2}": "Spot {0} of {1} · +{2}", "✔ اكتملت المهمة — الحركة الأخيرة: دفع البرج!": "✔ Task done — final move: shove the tower!", "🎉 أكملت المهمة!": "🎉 Task complete!", "وضعت {0} قطع على الطاولة بدقة <b class=\"win\">{1}%</b> · {2} نقطة<br>ثم أسقطت الدفعة الأخيرة {3} من {4} قطعة": "You laid {0} blocks on the table at <b class=\"win\">{1}%</b> accuracy · {2} points<br>then the final shove brought down {3} of {4} blocks"};
+const EN = {"المراحل ⭐": "Levels ⭐", "ابدأ المرحلة": "Start level", "🎓 تعلّم اللعب": "🎓 How to play", "التالي": "Next", "تخطّي الشرح": "Skip tutorial", "المرحلة {0}": "Level {0}", "ابنِ البرج حتى {0} طابقاً": "Build the tower up to {0} floors", "انقل {0} قطع دون أن يسقط": "Move {0} blocks without it falling", "المرحلة التالية ▶": "Next level ▶", "أعد المرحلة": "Replay level", "حاول مجدداً": "Try again", "🎉 أكملت المرحلة {0}!": "🎉 Level {0} complete!", "{0} نقطة": "{0} points", "اجمع {0} نقطة للنجمة التالية": "Score {0} points for the next star", "التقدّم: {0} من {1}": "Progress: {0} of {1}", "نجومك": "Your stars", "الشرح {0}/{1}": "Tutorial {0}/{1}", "ابدأ المراحل ⭐": "Play the levels ⭐", "تخطَّ": "Skip", "الشرح": "Tutorial", "سقط البرج! لا بأس — اختر هذه المرة القطعة المحاطة بالدائرة.": "The tower fell! No problem — this time pick the block in the circle.", "أهلاً بك في روبو برج! 👋": "Welcome to Robo Tower! 👋", "أمامك ذراعان آليان وبرج من الخشب. مهمتك أن تسحب القطع من البرج وتضعها فوقه دون أن يسقط. لنجرّب معاً.": "You have two robot arms and a wooden tower. Your job: pull blocks out and stack them on top without the tower falling. Let’s try one together.", "١. اختر قطعة": "1. Choose a block", "المس القطعة المحاطة بالدائرة الصفراء — إنها رخوة وسهلة الإخراج.": "Tap the block inside the yellow circle — it’s loose and easy to pull out.", "٢. ادفعها": "2. Push it", "انتظر الذراع اليسرى، ثم اسحب القطعة بإصبعك في اتجاه اليد 👆 (أو اضغط مطوّلاً على «ادفع ✋») حتى يمتلئ شريط «البروز» باللون الأخضر.": "Wait for the left arm, then drag the block with your finger the way the hand 👆 moves (or hold “Push ✋”) until the “Sticking out” bar turns green.", "٣. اسحب وضع": "3. Pull & place", "ممتاز! ارفع إصبعك (أو اضغط «اسحب وضع») لتمسكها الذراع اليمنى وتضعها أعلى البرج.": "Great! Lift your finger (or press “Pull & place”) and the right arm grips it and puts it on top.", "شاهد الذراع…": "Watch the arm…", "الذراع تنقل القطعة إلى أعلى البرج. انتظر حتى يستقر.": "The arm carries the block to the top of the tower. Wait for it to settle.", "٤. تحسّس القطع": "4. Feel the blocks", "اضغط مطوّلاً على أي قطعة لتتحسّسها: «رخوة» تخرج بسهولة، و«مشدودة» يحمل عليها البرج — اتركها! جرّب الآن.": "Long-press any block to feel it: “Loose” slides out easily, “Tight” carries the tower — leave it! Try it now.", "٥. حرّك الكاميرا": "5. Move the camera", "اسحب بإصبع واحد في الفراغ لتدوير الكاميرا، وبإصبعين للتكبير. أو استخدم الأزرار في الأسفل: الذراعان · قريب · علوي.": "Drag one finger on empty space to turn the camera, two fingers to zoom. Or use the buttons below: Arms · Close · Top.", "أنت جاهز! 🎉": "You’re ready! 🎉", "كل قطعة تمنحك نقاطاً وعملات، والقطع السفلية والمشدودة تمنح أكثر — لكنها أخطر. +20 🪙 هدية البداية!": "Every block earns points and coins; low and tight ones earn more — but they’re riskier. +20 🪙 starter gift!", "روبو برج": "Robo Tower", "تحكّم دقيق بذراعين آليين": "Precision play with two robot arms", "النقاط": "Points", "الطوابق": "Floors", "الصوت": "Sound", "الاهتزاز": "Vibration", "بيانات الروبوت": "Robot data", "● إعادة بطيئة": "● Slow-motion replay", "تخطّي": "Skip", "اختر": "Choose", "ادفع": "Push", "اسحب": "Pull", "ضع": "Place", "جارٍ التحميل…": "Loading…", "البروز": "Sticking out", "اهتزاز البرج": "Tower shake", "الذراعان": "Arms", "قريب": "Close", "علوي": "Top", "حر": "Free", "القوة": "Force", "اضرب 💥": "Strike 💥", "برج جديد": "New tower", "ادفع ✋": "Push ✋", "اسحب وضع": "Pull & place", "تلقائي": "Auto", "إيقاف": "Stop", "إعادة": "Restart", "انهار البرج!": "The tower fell!", "نقلت 0 قطعة": "Moved 0 blocks", "العب مجدداً": "Play again", "الجولة التالية": "Next round", "القائمة": "Menu", "اسحب القطع من البرج دون أن يسقط": "Pull blocks out without the tower falling", "لعب حر": "Free play", "مباراة": "Match", "تحدي اليوم": "Daily", "المتجر 🪙": "Shop 🪙", "أنت والبرج: اجمع أكبر عدد من النقاط قبل أن يسقط.": "You against the tower: score as many points as you can before it falls.", "ابدأ": "Start", "📦 رتّب على الطاولة": "📦 Table task", "💥 تجربة الهدم": "💥 Demolition test", "+ إضافة لاعب": "+ Add player", "جولة واحدة": "One round", "أفضل من 5 جولات": "Best of 5 rounds", "ابدأ المباراة": "Start match", "رصيدك": "Balance", "تكسب العملات من كل قطعة تنقلها، والفوز بتحدي اليوم، وإكمال مهمة الطاولة، وتجربة الهدم.": "Earn coins for every block you move, winning the daily challenge, finishing the table task and the demolition test.", "ابدأ التحدي": "Start challenge", "شكل البرج": "Tower shape", "البيئة": "Environment", "جارٍ تحميل المحرك ثلاثي الأبعاد…": "Loading the 3D engine…", "كلاسيكي": "Classic", "الهرم": "Pyramid", "الساعة الرملية": "Hourglass", "الهرم المقلوب": "Inverted pyramid", "المفرّغ": "Hollow", "العملاق": "Giant", "ذهبية": "Gold", "زجاجية": "Glass", "معدنية": "Steel", "عادي": "Normal", "طاولة تهتز": "Shaking table", "رياح": "Wind", "جاذبية القمر": "Moon gravity", "آلي سهل": "CPU easy", "آلي متوسط": "CPU medium", "آلي خبير": "CPU expert", "أنت": "You", "اللاعب {0}": "Player {0}", "اسم اللاعب {0}": "Player {0} name", "نوع اللاعب": "Player type", "إنسان": "Human", "حذف": "Remove", "قطعة": "block", "قطع": "blocks", "من الأسفل": "Low", "مشدودة": "Tight", "نصف مشدودة": "Half-tight", "يد ثابتة": "Steady hand", "ذهبية ×2": "Gold ×2", "رخوة": "Loose", "لا تحسّس متبقٍ هذا الدور": "No feels left this turn", "تحسّس متبقٍ: {0}": "Feels left: {0}", "لا يمكن أخذ قطعة من الطابقين العلويين": "You can't take a block from the top two floors", "الفوز": "win", "المهمة": "task", "انتهى وقت {0}!": "{0} ran out of time!", "{0} أسقط البرج!": "{0} knocked the tower down!", "🤝 تعادل:": "🤝 Draw:", " و ": " and ", "🏆 بطل الجلسة:": "🏆 Session champion:", "🏆 الفائز:": "🏆 Winner:", "الجولة {0} من {1} — {2} يخسر نقاط الجولة": "Round {0} of {1} — {2} loses this round’s points", "🎉 نجحت في تحدي اليوم!": "🎉 Daily challenge complete!", "انتهى الوقت!": "Time's up!", "{0} نقطة · نقلت {1} {2}": "{0} points · moved {1} {2}", "دور {0}": "{0}'s turn", "⚠️ هزة!": "⚠️ Tremor!", "ألوان القطع": "Block colours", "ألوان": "Colours", "طبيعي": "Natural", "جوز": "Walnut", "باستيل": "Pastel", "رخام": "Marble", "أبنوس": "Ebony", "نيون": "Neon", "الأذرع": "Arms", "أبيض": "White", "كربون": "Carbon", "برتقالي": "Orange", "ذهبي": "Gold", "الطاولة": "Table", "داكنة": "Dark", "خشب": "Wood", "قماش أخضر": "Green felt", "زجاج أسود": "Black glass", "الأجواء": "Backdrop", "ليلي": "Night", "غروب": "Sunset", "استوديو": "Studio", "فضاء": "Space", "✓ مستخدم": "✓ In use", "استخدام": "Use", "تأكيد الشراء؟": "Confirm?", "تحتاج {0} عملة إضافية — العب واجمع المزيد": "You need {0} more coins — play to earn more", "اشتريت «{0}» واستُخدم الآن": "Bought “{0}” — now in use", "أعلام الدول ({0}) — 🪙 {1} لكل علم": "Country flags ({0}) — 🪙 {1} each", "ابحث عن دولة…": "Search a country…", "ابحث عن دولة": "Search a country", "اشتريت علم {0} وتلوّن البرج بألوانه": "Bought the flag of {0} — the tower now wears its colours", "لا توجد دولة بهذا الاسم": "No country by that name", "شكل {0}": "Shape: {0}", "برج من <b>{0}</b> طابقاً": "Floors: <b>{0}</b>", "{0} قطع ناقصة": "Missing blocks: {0}", "{0} ثانية للدور": "Turn time: {0} s", "الهدف: انقل <b>{0}</b> قطع دون أن يسقط": "Goal: move <b>{0}</b> blocks without it falling", "أفضل نتيجتك اليوم: {0} نقطة": "Your best today: {0} points", "نفس التحدي للجميع اليوم": "The same challenge for everyone today", "أكبر هدم: <b>{0}</b> قطعة · أفضل نقاط: <b>{1}</b> · أعلى برج: <b>{2}</b> طابقاً · أكثر قطع: <b>{3}</b> · تحديات ناجحة: <b>{4}</b>": "Biggest demolition: <b>{0}</b> blocks · Best score: <b>{1}</b> · Tallest tower: <b>{2}</b> floors · Most blocks: <b>{3}</b> · Challenges won: <b>{4}</b>", "المس قطعة لاختيارها · اضغط مطوّلاً لتتحسّسها · اسحب في الفراغ لتدوير الكاميرا": "Tap a block to choose it · long-press to feel it · swipe empty space to turn the camera", "الذراع اليسرى تتجه نحو القطعة…": "The left arm is moving to the block…", "ممتاز! ارفع إصبعك لتسحبها الذراع": "Great! Lift your finger and the arm pulls it out", "ممتاز! القطعة بارزة — اضغط «اسحب وضع»": "Great! The block sticks out — press “Pull & place”", "احذر! البرج يتحرك — القطعة مشدودة، جرّب غيرها": "Careful! The tower is moving — this block is tight, try another", "القطعة عالقة! اختر قطعة أخرى": "The block is stuck! Choose another one", "اسحب القطعة الزرقاء بإصبعك لتدفعها (أو اضغط مطوّلاً «ادفع»)": "Drag the blue block with your finger to push it (or hold “Push”)", "الذراع اليمنى تمسك القطعة وتسحبها…": "The right arm grips the block and pulls it out…", "نقل القطعة ووضعها أعلى البرج…": "Carrying the block to the top of the tower…", "انتظار استقرار البرج…": "Waiting for the tower to settle…", "💥 الذراع تضرب…": "💥 The arm strikes…", "شاهد البرج يسقط…": "Watch the tower fall…", "نجحت في التحدي!": "Challenge complete!", "المهمة: انقل {0} قطع إلى الأماكن المحددة على الطاولة ({1}/{0})": "Task: move {0} blocks to the marked places on the table ({1}/{0})", "اختر القوة واضغط «اضرب»": "Choose a force and press “Strike”", "المس أي نقطة في البرج لتحدد مكان الضربة": "Tap anywhere on the tower to aim the strike", "🤖 {0} يلعب…": "🤖 {0} is playing…", "💥 هدم كامل!": "💥 Total demolition!", "البرج صمد!": "The tower held!", "سقطت <b class=\"win\">{0}</b> من {1} قطعة<br>أبعد قطعة وصلت {2} سم · بقي {3} طابقاً<br><small>أكبر هدم لك: {4} قطعة</small>": "<b class=\"win\">{0}</b> of {1} blocks fell<br>The farthest went {2} cm · {3} floors left standing<br><small>Your biggest demolition: {4} blocks</small>", "دقة {0}%": "Accuracy {0}%", "مكان {0} من {1} · +{2}": "Spot {0} of {1} · +{2}", "✔ اكتملت المهمة — الحركة الأخيرة: دفع البرج!": "✔ Task done — final move: shove the tower!", "🎉 أكملت المهمة!": "🎉 Task complete!", "وضعت {0} قطع على الطاولة بدقة <b class=\"win\">{1}%</b> · {2} نقطة<br>ثم أسقطت الدفعة الأخيرة {3} من {4} قطعة": "You laid {0} blocks on the table at <b class=\"win\">{1}%</b> accuracy · {2} points<br>then the final shove brought down {3} of {4} blocks"};
 const tr = (ar, ...v) => (LANG === 'en' ? (EN[ar] ?? ar) : ar).replace(/\{(\d)\}/g, (_, i) => v[i]);
 document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
 document.title = tr('روبو برج');
@@ -1052,7 +1088,7 @@ async function extract() {
   await puller.go(tipT.clone().addScaledVector(tgt.axis, 1.1).add(new THREE.Vector3(0, 0.3, 0)), yawP, 0, 0.7);
   G.score++; award(b); G.sel = null; G.state = 'settling'; ui(); wakeAll();
   bumpRecords(R => { R.totalBlocks++; R.tallest = Math.max(R.tallest, towerInfo().top + 1); });
-  if (G.mode === 'daily' && G.score >= G.daily.goal) { endRound('win'); return; }
+  if ((G.mode === 'daily' || G.mode === 'level') && goalMet()) { endRound('win'); return; }
   puller.go(puller.home, Math.PI, 0, 1.0);
   await wait(1.2); if (gen !== G.gen) return;
   if (tgt.table && G.state === 'settling') {
@@ -1106,11 +1142,14 @@ function endRound(reason) {
   ui();
   const gen = G.gen;
   // keep simulating the fall for 2 s of physics time, then replay from 1.6 s before the collapse
-  if (reason === 'win') { buzz([30, 60, 30, 60, 120]); cheer(); addCoins(25, tr('تحدي اليوم')); }
+  if (reason === 'win') { buzz([30, 60, 30, 60, 120]); cheer(); if (G.mode === 'level') levelWon(); else addCoins(25, tr('تحدي اليوم')); }
   if (reason === 'collapse') G.pendingReplay = { at: G.simT + 2.0, from: G.simT - 1.6, gen };
   else setTimeout(() => { if (gen === G.gen) showResult(); }, 900);
 }
 function showResult() {
+  if (G.mode === 'tutorial') { reset(); tutGo(1, tr('سقط البرج! لا بأس — اختر هذه المرة القطعة المحاطة بالدائرة.')); return; }
+  $('nextRound').textContent = tr('الجولة التالية'); $('again').textContent = tr('العب مجدداً');
+  if (G.mode === 'level') { showLevelResult(); return; }
   const who = cur(), timeOut = G.endReason === 'time';
   $('nextRound').hidden = true; $('again').hidden = false;
   if (multi()) {
@@ -1210,7 +1249,7 @@ if (!RECS.owned) {
   const old = { walnut: RECS.totalBlocks >= 10, painted: RECS.totalBlocks >= 25, ebony: RECS.bestPoints >= 300, carbon: RECS.games >= 3, orange: RECS.tallest >= 20, gold: RECS.dailyWins >= 1 };
   RECS.owned = { wood: ['colors', 'natural', ...['walnut', 'painted', 'ebony'].filter(k => old[k])], arms: ['white', ...['carbon', 'orange', 'gold'].filter(k => old[k])], table: ['dark'], sky: ['night'] };
 }
-RECS.table ||= 'dark'; RECS.sky ||= 'night'; RECS.owned.flag ||= [];
+RECS.table ||= 'dark'; RECS.sky ||= 'night'; RECS.owned.flag ||= []; RECS.levels ||= {};
 const owns = (cat, k) => cat === 'flag' ? RECS.owned.flag.includes(k) : SHOP[cat].items[k].price === 0 || RECS.owned[cat].includes(k);
 function bumpRecords(fn) { fn(RECS); saveRecs(); }
 function addCoins(n, why) {
@@ -1322,17 +1361,197 @@ function dailyConfig(d = new Date()) {
   if (shape !== 'classic') layers = SHAPES[shape].n.length;
   return { key, env, layers, missing, goal, time, shape };
 }
+// ---------- levels: 30 hand-made challenges, 1 to 3 stars each ----------
+// goal type, goal, tower shape, environment, blocks already missing, seconds per turn, floors (classic tower)
+const LV = [
+  ['blocks', 2, 'classic', 'normal', 0, 30, 18], ['blocks', 3, 'classic', 'normal', 0, 30, 18], ['blocks', 4, 'classic', 'normal', 0, 25, 18],
+  ['blocks', 4, 'classic', 'normal', 2, 25, 18], ['height', 20, 'classic', 'normal', 0, 25, 18], ['blocks', 4, 'pyramid', 'normal', 0, 25],
+  ['blocks', 4, 'classic', 'wind', 0, 25, 18], ['blocks', 5, 'classic', 'normal', 3, 22, 18], ['blocks', 4, 'hourglass', 'normal', 0, 25],
+  ['height', 21, 'classic', 'quake', 0, 25, 18], ['blocks', 5, 'inverted', 'normal', 0, 25], ['blocks', 5, 'classic', 'moon', 0, 25, 18],
+  ['blocks', 5, 'hollow', 'normal', 0, 25], ['blocks', 6, 'classic', 'normal', 4, 20, 22], ['height', 22, 'classic', 'wind', 0, 25, 18],
+  ['blocks', 6, 'pyramid', 'quake', 0, 22], ['blocks', 6, 'classic', 'normal', 0, 18, 14], ['blocks', 6, 'hourglass', 'moon', 0, 22],
+  ['blocks', 6, 'inverted', 'moon', 0, 22], ['height', 23, 'classic', 'normal', 2, 22, 20], ['blocks', 6, 'giant', 'normal', 0, 25],
+  ['blocks', 7, 'hollow', 'quake', 0, 22], ['blocks', 7, 'classic', 'wind', 0, 20, 18], ['blocks', 7, 'pyramid', 'moon', 0, 20],
+  ['height', 24, 'classic', 'quake', 0, 22, 20], ['blocks', 8, 'hourglass', 'quake', 0, 20], ['blocks', 8, 'inverted', 'wind', 0, 20],
+  ['blocks', 9, 'classic', 'normal', 3, 16, 22], ['blocks', 8, 'giant', 'wind', 0, 20], ['blocks', 10, 'classic', 'quake', 0, 16, 20],
+];
+const LEVELS = LV.map(([type, goal, shape, env, missing, time, layers], i) => {
+  const n = i + 1, fl = shape === 'classic' ? layers : SHAPES[shape].n.length;
+  const est = type === 'blocks' ? goal : Math.max(1, (goal - fl - 1) * 3 + 1);      // blocks a height goal needs
+  return { n, key: 700001 + n * 131, type, goal, shape, env, missing, time, layers: fl, est,
+    s2: Math.round(est * 20 / 5) * 5, s3: Math.round(est * 28 / 5) * 5 };          // points for two and three stars
+});
+const goalText = c => c.type === 'height' ? tr('ابنِ البرج حتى {0} طابقاً', c.goal) : tr('انقل {0} قطع دون أن يسقط', c.goal);
+function goalProgress() { const c = G.daily || {}; return c.type === 'height' ? [towerInfo().top + 1, c.goal] : [G.score, c.goal]; }
+const goalMet = () => { const [a, b] = goalProgress(); return a >= b; };
+const starHTML = k => [0, 1, 2].map(i => `<i class="st${i < k ? ' on' : ''}">★</i>`).join('');
+const levelOpen = n => n === 1 || (RECS.levels[n - 1] || 0) > 0;
+let lvlSel = null;
+function startLevel(n) {
+  const c = LEVELS[n - 1]; if (!c || !levelOpen(n)) return;
+  initAudio(); if ($('menu').classList.contains('show')) G.envBefore = G.env;
+  G.daily = c; startGame('level', [{ name: tr('أنت') }]);
+  setTimeout(() => toast(tr('المرحلة {0}', n), '#ffd54a', goalText(c)), 500);
+}
+function levelWon() {
+  const c = G.daily, k = 1 + (G.points >= c.s2) + (G.points >= c.s3), prev = RECS.levels[c.n] || 0;
+  G.lastStars = k; G.newCoins = 0;
+  if (k > prev) { G.newCoins = (k - prev) * 10; RECS.levels[c.n] = k; saveRecs(); addCoins(G.newCoins, tr('المرحلة {0}', c.n)); }
+  lvlSel = null;
+}
+function showLevelResult() {
+  const c = G.daily, win = G.endReason === 'win';
+  $('nextRound').hidden = !(win && c.n < LEVELS.length); $('nextRound').textContent = tr('المرحلة التالية ▶');
+  $('again').hidden = false; $('again').textContent = win ? tr('أعد المرحلة') : tr('حاول مجدداً');
+  $('overTitle').textContent = win ? tr('🎉 أكملت المرحلة {0}!', c.n) : G.endReason === 'time' ? tr('انتهى الوقت!') : tr('انهار البرج!');
+  if (win) {
+    const k = G.lastStars;
+    $('final').innerHTML = `<div class="stars">${starHTML(k)}</div>` + tr('{0} نقطة', G.points) +
+      (k < 3 ? '<br><small>' + tr('اجمع {0} نقطة للنجمة التالية', k === 1 ? c.s2 : c.s3) + '</small>' : '') +
+      (G.newCoins ? `<br><small>+${G.newCoins} 🪙</small>` : '');
+  } else {
+    const [a, b] = goalProgress();
+    $('final').innerHTML = tr('المرحلة {0}', c.n) + ' · ' + goalText(c) + '<br>' + tr('التقدّم: {0} من {1}', Math.min(a, b), b);
+  }
+  $('overlay').classList.add('show');
+}
+function drawLevels() {
+  const g = $('lvlGrid'); if (!g) return;
+  if (lvlSel == null || !levelOpen(lvlSel)) { const next = LEVELS.find(c => levelOpen(c.n) && !RECS.levels[c.n]); lvlSel = next ? next.n : LEVELS.filter(c => levelOpen(c.n)).pop().n; }
+  g.innerHTML = ''; let total = 0;
+  for (const c of LEVELS) {
+    const k = RECS.levels[c.n] || 0, open = levelOpen(c.n); total += k;
+    const b = document.createElement('button'); b.className = 'lvl' + (open ? '' : ' locked') + (c.n === lvlSel ? ' on' : ''); b.dataset.n = c.n;
+    b.innerHTML = `<b>${open ? c.n : '🔒'}</b><small>${starHTML(k)}</small>`;
+    b.onclick = () => { if (!open) { buzz(20); return; } lvlSel = c.n; drawLevels(); };
+    g.appendChild(b);
+  }
+  $('lvlStars').innerHTML = `${tr('نجومك')} <b>${total}</b> / ${LEVELS.length * 3} <i class="st on">★</i>`;
+  const c = LEVELS[lvlSel - 1];
+  $('lvlInfo').innerHTML = `<b>${tr('المرحلة {0}', c.n)}</b> — ${goalText(c)}<br>` +
+    [c.shape !== 'classic' ? tr('شكل {0}', SHAPES[c.shape].label) : tr('برج من <b>{0}</b> طابقاً', c.layers), ENVS[c.env], c.missing ? tr('{0} قطع ناقصة', c.missing) : '', tr('{0} ثانية للدور', c.time)].filter(Boolean).join(' · ') +
+    `<br><small>${starHTML(2)} ${tr('{0} نقطة', c.s2)} · ${starHTML(3)} ${tr('{0} نقطة', c.s3)}</small>`;
+}
+
+// ---------- tutorial: a guided first move, one step at a time ----------
+const TUT_STEPS = [
+  { t: 'أهلاً بك في روبو برج! 👋', p: 'أمامك ذراعان آليان وبرج من الخشب. مهمتك أن تسحب القطع من البرج وتضعها فوقه دون أن يسقط. لنجرّب معاً.', next: 1 },
+  { t: '١. اختر قطعة', p: 'المس القطعة المحاطة بالدائرة الصفراء — إنها رخوة وسهلة الإخراج.' },
+  { t: '٢. ادفعها', p: 'انتظر الذراع اليسرى، ثم اسحب القطعة بإصبعك في اتجاه اليد 👆 (أو اضغط مطوّلاً على «ادفع ✋») حتى يمتلئ شريط «البروز» باللون الأخضر.' },
+  { t: '٣. اسحب وضع', p: 'ممتاز! ارفع إصبعك (أو اضغط «اسحب وضع») لتمسكها الذراع اليمنى وتضعها أعلى البرج.' },
+  { t: 'شاهد الذراع…', p: 'الذراع تنقل القطعة إلى أعلى البرج. انتظر حتى يستقر.' },
+  { t: '٤. تحسّس القطع', p: 'اضغط مطوّلاً على أي قطعة لتتحسّسها: «رخوة» تخرج بسهولة، و«مشدودة» يحمل عليها البرج — اتركها! جرّب الآن.', next: 2 },
+  { t: '٥. حرّك الكاميرا', p: 'اسحب بإصبع واحد في الفراغ لتدوير الكاميرا، وبإصبعين للتكبير. أو استخدم الأزرار في الأسفل: الذراعان · قريب · علوي.', next: 1 },
+  { t: 'أنت جاهز! 🎉', p: 'كل قطعة تمنحك نقاطاً وعملات، والقطع السفلية والمشدودة تمنح أكثر — لكنها أخطر. +20 🪙 هدية البداية!', done: true },
+];
+const TUT = { on: false, step: 0, vb: null, vt: 0, chk: 0, wait: false, probe0: null, t: 0 };
+function startTutorial() {
+  initAudio(); if ($('menu').classList.contains('show')) G.envBefore = G.env;
+  G.daily = { key: 4242, env: 'normal', missing: 0, shape: 'classic', layers: 18, time: 99 };
+  startGame('tutorial', [{ name: tr('أنت') }]); TUT.on = true; tutGo(0);
+}
+function tutGo(k, note) {
+  const S = TUT_STEPS[k]; TUT.step = k; TUT.wait = false; TUT.vb = null;
+  $('tut').hidden = false; tutPlace();
+  $('tutN').textContent = tr('الشرح {0}/{1}', k + 1, TUT_STEPS.length);
+  $('tutT').textContent = tr(S.t); $('tutP').textContent = note || tr(S.p);
+  $('tutNext').hidden = !S.next && !S.done;
+  $('tutNext').textContent = S.done ? tr('ابدأ المراحل ⭐') : S.next === 2 ? tr('تخطَّ') : tr('التالي');
+  $('tutSkip').textContent = S.done ? tr('القائمة') : tr('تخطّي الشرح');
+  if (k === 5) TUT.probe0 = G.lastProbe;
+  if (S.done) { if (!RECS.tutorialDone) { RECS.tutorialDone = true; saveRecs(); addCoins(20, tr('الشرح')); } applause(0.7); }
+  buzz(12);
+}
+// the card sits just above the meters, over the status line it replaces, so the tower stays in view
+function tutPlace() { const m = document.querySelector('#bottom .meters').getBoundingClientRect(), el = $('tut'); el.style.top = 'auto'; el.style.bottom = Math.max(8, innerHeight - m.top + 8) + 'px'; }
+function tutHide() { TUT.on = false; $('tut').hidden = true; $('tutRing').style.display = $('tutHand').style.display = 'none'; document.body.classList.remove('tut'); }
+function tutNext() {
+  initAudio();
+  if (TUT_STEPS[TUT.step].done) { tutHide(); startLevel(1); return; }
+  tutGo(TUT.step + 1);
+}
+function tutSkip() {
+  const done = TUT_STEPS[TUT.step].done;
+  if (!RECS.tutorialDone) { RECS.tutorialDone = true; saveRecs(); }
+  tutHide(); $('toMenu').onclick();
+  if (done) document.querySelector('#tabs [data-tab=levels]').click();
+}
+// a point on the block that the camera can actually see (and a tap there picks that block)
+function visiblePoint(b) {
+  const c = posOf(b), a = axisOf(b), cr = $('tut').getBoundingClientRect();
+  let best = null, bd = 1e9;
+  for (const t of [0, 0.3, -0.3, 0.6, -0.6, 0.85, -0.85]) {
+    const w = c.clone().addScaledVector(a, t * b.len / 2), q = toScreen(w);
+    if (q.x < 20 || q.x > innerWidth - 20 || q.y < 60 || q.y > innerHeight - 40) continue;
+    if (q.x > cr.left - 34 && q.x < cr.right + 34 && q.y > cr.top - 34 && q.y < cr.bottom + 34) continue;   // not under the card
+    if (pick(q.x, q.y) !== b) continue;
+    const d = Math.abs(t) * 40 + Math.hypot(q.x - innerWidth / 2, q.y - innerHeight * 0.45) * 0.1;
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+function tutTarget() {
+  // the loose block nearest the middle of the screen, so the first pull is an easy one
+  const cand = blocks.filter(b => b.kind === 'wood' && canTake(b) && b.layer >= 3 && looseness(b) < 0.3);
+  let best = null, bd = 1e9;
+  for (const b of cand) {
+    const t = visiblePoint(b); if (t == null) continue;
+    const q = toScreen(posOf(b).addScaledVector(axisOf(b), t * b.len / 2));
+    const d = Math.hypot(q.x - innerWidth / 2, q.y - innerHeight * 0.45);
+    if (d < bd) { bd = d; best = [b, t]; }
+  }
+  return best;
+}
+function tutTick(dt) {
+  if (!TUT.on) return;
+  const k = TUT.step; TUT.t += dt;
+  if ((TUT.place = (TUT.place || 0) - dt) <= 0) { TUT.place = 0.5; tutPlace(); }
+  if (k === 1 && G.sel && (G.state === 'approach' || G.state === 'ready')) tutGo(2);
+  else if (k === 2 && canExtract()) tutGo(3);
+  else if ((k === 2 || k === 3) && G.state === 'idle' && !G.sel) tutGo(1);
+  else if (k === 3 && (G.state === 'extracting' || G.state === 'placing')) tutGo(4);
+  else if (k === 4 && G.state === 'idle' && G.score > 0) tutGo(5);
+  else if (k === 5 && !TUT.wait && G.lastProbe && G.lastProbe !== TUT.probe0) { TUT.wait = true; setTimeout(() => { if (TUT.on && TUT.step === 5) tutGo(6); }, 1700); }
+  // the yellow ring (and the moving hand that shows which way to drag)
+  const ring = $('tutRing'), hand = $('tutHand');
+  let b = null;
+  if (G.state !== 'over' && !$('menu').classList.contains('show')) {
+    if (k === 1) {
+      if ((TUT.chk -= dt) <= 0 || !TUT.vb || !blocks.includes(TUT.vb)) {
+        TUT.chk = 0.5;
+        const ok = TUT.vb && blocks.includes(TUT.vb) && canTake(TUT.vb) && (TUT.vt = visiblePoint(TUT.vb) ?? null) != null;
+        if (!ok) { const r = tutTarget(); TUT.vb = r ? r[0] : null; TUT.vt = r ? r[1] : 0; }
+      }
+      b = TUT.vb;
+    } else if ((k === 2 || k === 3) && G.sel) {
+      if (TUT.vb !== G.sel || (TUT.chk -= dt) <= 0) { TUT.chk = 0.5; TUT.vb = G.sel; const t = visiblePoint(G.sel); if (t != null) TUT.vt = t; }
+      b = G.sel;
+    }
+  }
+  if (!b) { ring.style.display = hand.style.display = 'none'; return; }
+  const c = posOf(b), q = toScreen(c.clone().addScaledVector(axisOf(b), TUT.vt * b.len / 2));
+  ring.style.display = 'block'; ring.style.left = q.x + 'px'; ring.style.top = q.y + 'px';
+  ring.style.borderColor = k === 3 ? '#5fd68a' : '#ffd54a';
+  if (k === 2 && G.state === 'ready') {
+    // the same screen direction a finger drag pushes in (see startDrag)
+    const d = toScreen(c.clone().addScaledVector(G.axis || axisOf(b), 0.5)).sub(toScreen(c));
+    if (d.length() < 6) d.set(0, 1); else d.normalize();
+    const u = (TUT.t % 1.4) / 1.4, e = u < 0.75 ? u / 0.75 : 1;
+    hand.style.display = 'block'; hand.style.opacity = u < 0.75 ? 1 : 1 - (u - 0.75) / 0.25;
+    hand.style.left = (q.x + d.x * 90 * e) + 'px'; hand.style.top = (q.y + d.y * 90 * e) + 'px';
+  } else hand.style.display = 'none';
+}
 function drawMenuInfo() {
   const c = dailyConfig(), best = RECS.daily[c.key];
   $('dailyInfo').innerHTML = (c.shape !== 'classic' ? tr('شكل {0}', SHAPES[c.shape].label) + ' · ' : '') + tr('برج من <b>{0}</b> طابقاً', c.layers) + ' · ' + ENVS[c.env] + (c.missing ? ' · ' + tr('{0} قطع ناقصة', c.missing) : '') + ' · ' + tr('{0} ثانية للدور', c.time) + '<br>' + tr('الهدف: انقل <b>{0}</b> قطع دون أن يسقط', c.goal) + (best != null ? '<br>' + tr('أفضل نتيجتك اليوم: {0} نقطة', best) : '') + '<br><small>' + tr('نفس التحدي للجميع اليوم') + '</small>';
   $('records').innerHTML = tr('أكبر هدم: <b>{0}</b> قطعة · أفضل نقاط: <b>{1}</b> · أعلى برج: <b>{2}</b> طابقاً · أكثر قطع: <b>{3}</b> · تحديات ناجحة: <b>{4}</b>', RECS.bestDemo || 0, RECS.bestPoints, RECS.tallest, RECS.bestBlocks, RECS.dailyWins);
-  drawShop();
+  drawShop(); drawLevels();
 }
 // ---------- turn timer: shorter as the tower grows ----------
-function turnTime() { const { top } = towerInfo(), base = G.mode === 'daily' ? G.daily.time : 25; return Math.max(8, Math.round(base - Math.max(0, top - (TOWER.layers - 1)) * 1.2)); }
+function turnTime() { const { top } = towerInfo(), base = G.mode === 'daily' || G.mode === 'level' ? G.daily.time : 25; return Math.max(8, Math.round(base - Math.max(0, top - (TOWER.layers - 1)) * 1.2)); }
 function startTimer() { G.timerMax = G.timeLeft = turnTime(); G.lastTick = 99; G.probes = 2; }
 function tickTimer(dt) {
-  const running = G.mode !== 'demo' && (G.state === 'idle' || G.state === 'approach' || G.state === 'ready');
+  const running = G.mode !== 'demo' && G.mode !== 'tutorial' && (G.state === 'idle' || G.state === 'approach' || G.state === 'ready');
   const menuOpen = $('menu').classList.contains('show') || $('overlay').classList.contains('show');
   const el = $('timer');
   el.classList.toggle('paused', !running || menuOpen);
@@ -1357,7 +1576,7 @@ function checkCollapse() {
   }
 }
 function reset() {
-  if (G.mode === 'daily') {
+  if (G.mode === 'daily' || G.mode === 'level' || G.mode === 'tutorial') {
     const c = G.daily; G.env = c.env; TOWER.missing = c.missing; RAND = rng(c.key * 7 + 1);
     SHAPES.daily = c.shape === 'classic' ? { label: '', n: Array(c.layers).fill(3) } : SHAPES[c.shape]; TOWER.shape = 'daily';
   }
@@ -1388,7 +1607,7 @@ function buildScores() {
   });
 }
 function startGame(mode, players, rounds = 1) {
-  G.mode = mode; document.body.classList.toggle('demo', mode === 'demo'); G.players = players.map(p => ({ ...p, pts: 0 }));
+  G.mode = mode; document.body.classList.toggle('demo', mode === 'demo'); document.body.classList.toggle('tut', mode === 'tutorial'); if (mode !== 'tutorial') tutHide(); G.players = players.map(p => ({ ...p, pts: 0 }));
   G.session = { rounds, round: 1, totals: players.map(() => 0) };
   $('menu').classList.remove('show'); reset();
 }
@@ -1641,7 +1860,9 @@ function ui() {
   const human = humanTurn() && !G.auto;
   $('push').disabled = !(st === 'ready') || !human;
   $('extract').disabled = !ce || !human; $('extract').classList.toggle('ready', ce && human);
-  $('auto').hidden = multi();
+  $('auto').hidden = multi() || G.mode === 'level' || G.mode === 'tutorial';
+  const gEl = $('goal'); gEl.hidden = !((G.mode === 'daily' || G.mode === 'level') && blocks.length);
+  if (!gEl.hidden) { const [a, b] = goalProgress(); gEl.textContent = (G.mode === 'level' ? tr('المرحلة {0}', G.daily.n) : tr('تحدي اليوم')) + ' · ' + (G.daily.type === 'height' ? '🏗 ' : '🎯 ') + Math.min(a, b) + '/' + b; }
   $('auto').classList.toggle('on', G.auto); $('auto').textContent = G.auto ? tr('إيقاف') : tr('تلقائي');
   const msg = {
     idle: tr('المس قطعة لاختيارها · اضغط مطوّلاً لتتحسّسها · اسحب في الفراغ لتدوير الكاميرا'),
@@ -1684,8 +1905,8 @@ addEventListener('keyup', e => { if (e.code === 'Space') pushOff(); });
 $('extract').onclick = () => { initAudio(); extract(); };
 $('auto').onclick = () => { initAudio(); if (G.state === 'over') return; G.auto = !G.auto; ui(); if (G.auto) autoLoop(); };
 $('reset').onclick = () => multi() ? newSession() : reset(); $('again').onclick = () => multi() ? newSession() : reset();
-$('nextRound').onclick = () => { G.session.round++; reset(); };
-$('toMenu').onclick = () => { $('overlay').classList.remove('show'); if (G.mode === 'daily' && G.envBefore) G.env = G.envBefore; document.querySelectorAll('#envs button').forEach(x => x.classList.toggle('on', x.dataset.env === G.env)); drawMenuInfo(); $('menu').classList.add('show'); };
+$('nextRound').onclick = () => { if (G.mode === 'level') { startLevel(G.daily.n + 1); return; } G.session.round++; reset(); };
+$('toMenu').onclick = () => { $('overlay').classList.remove('show'); if ((G.mode === 'daily' || G.mode === 'level' || G.mode === 'tutorial') && G.envBefore) G.env = G.envBefore; if (G.mode === 'level') { lvlSel = null; document.querySelector('#tabs [data-tab=levels]').click(); } document.querySelectorAll('#envs button').forEach(x => x.classList.toggle('on', x.dataset.env === G.env)); drawMenuInfo(); $('menu').classList.add('show'); };
 Object.entries(SHAPES).forEach(([k, sh]) => {
   const b = document.createElement('button'); b.textContent = sh.label; b.dataset.shape = k; b.classList.toggle('on', k === G.shape);
   b.onclick = () => { G.shape = k; document.querySelectorAll('#shapes button').forEach(x => x.classList.toggle('on', x === b)); };
@@ -1700,10 +1921,14 @@ $('langBtn').textContent = LANG === 'ar' ? '🌐 English' : '🌐 العربية
 $('langBtn').onclick = () => { try { localStorage.setItem('robo-lang', LANG === 'ar' ? 'en' : 'ar'); } catch {} location.reload(); };
 translatePage();
 $('m1').onclick = () => { initAudio(); startGame('solo', [{ name: tr('أنت') }]); };
+$('startLevel').onclick = () => startLevel(lvlSel);
+$('mTut').onclick = () => startTutorial();
+$('tutNext').onclick = () => tutNext(); $('tutSkip').onclick = () => tutSkip();
 $('startDaily').onclick = () => { initAudio(); G.envBefore = G.env; G.daily = dailyConfig(); startGame('daily', [{ name: tr('أنت') }]); };
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.card.menu section').forEach(sec => sec.hidden = sec.dataset.panel !== b.dataset.tab);
+  document.querySelectorAll('.card.menu .cfg').forEach(el => el.classList.toggle('off', !['free', 'match'].includes(b.dataset.tab)));   // levels and the daily challenge bring their own tower
 });
 let roundsSel = 1;
 document.querySelectorAll('#rounds button').forEach(b => b.onclick = () => { roundsSel = +b.dataset.r; document.querySelectorAll('#rounds button').forEach(x => x.classList.toggle('on', x === b)); });
@@ -2011,7 +2236,7 @@ function frame(now) {
   }
   controls.update();
   if ((uiT += dt) > 0.1) { uiT = 0; meter(); if (G.state === 'ready') ui(); }
-  audioTick(); tickTimer(realDt);
+  audioTick(); tickTimer(realDt); tutTick(realDt);
   // haptics: the tower moving with your finger (tight block), or swaying on its own
   if (G.state !== 'over' && G.simT > 1) {
     const growing = G.shake - (G.lastShake || 0) > 0.004;
@@ -2033,7 +2258,8 @@ resize();
 camera.position.copy(camAnim ? camAnim.p1 : camera.position); if (camAnim) { controls.target.copy(camAnim.t1); camAnim = null; }
 ui();
 $('loading').remove();
-window.__game = { G, tr, LANG: () => LANG, FLAGS, equip, RECS2: () => RECS, addCoins, drawShop, pusher, puller, lookAt: (a, off = [0.6, 0.7, 2.6]) => { const t = new THREE.Vector3(...a); camAnim = null; controls.target.copy(t); camera.position.copy(t).add(new THREE.Vector3(...off)); camera.lookAt(t); view = 'free'; }, TEL, strike, aimAt, pickHit, demoStats, SHAPES, placementTarget, capOf, tension, applause, groan, cheer, heartbeat, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
+if (!RECS.tutorialDone && !RECS.games) startTutorial();      // first visit: a guided first move
+window.__game = { G, LEVELS, startLevel, startTutorial, TUT, tutGo, goalProgress, drawLevels, tr, LANG: () => LANG, FLAGS, equip, RECS2: () => RECS, addCoins, drawShop, pusher, puller, lookAt: (a, off = [0.6, 0.7, 2.6]) => { const t = new THREE.Vector3(...a); camAnim = null; controls.target.copy(t); camera.position.copy(t).add(new THREE.Vector3(...off)); camera.lookAt(t); view = 'free'; }, TEL, strike, aimAt, pickHit, demoStats, SHAPES, placementTarget, capOf, tension, applause, groan, cheer, heartbeat, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
 requestAnimationFrame(frame);
 </script>
 <script>
