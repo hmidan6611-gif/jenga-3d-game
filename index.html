@@ -126,6 +126,23 @@
     background:rgba(8,12,20,.72);border:1px solid rgba(127,176,255,.45);border-radius:6px;padding:2px 5px;white-space:nowrap}
   #jlabels div::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:10px;background:rgba(127,176,255,.6)}
   body.replaying #hud, body.replaying #jlabels{display:none}
+  .card .tabs button{padding:8px 10px}
+  .coinbar{font-size:18px;font-weight:800} .coinbar b{color:#ffd54a}
+  #shopList{display:grid;gap:8px}
+  #shopList .label{margin:10px 0 0;color:var(--text);font-weight:800;font-size:14px;text-align:right}
+  .shopgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+  .card button.shopcard{display:flex;flex-direction:column;align-items:center;gap:5px;padding:9px 6px;background:#0f1116;color:var(--text);border:1px solid var(--line);border-radius:12px;font-size:13px;font-weight:700}
+  .card button.shopcard i{width:44px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.15)}
+  .card button.shopcard small{font-size:11px;color:#ffd54a;font-weight:700}
+  .card button.shopcard.on{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)} .card button.shopcard.on small{color:var(--ok)}
+  .card button.shopcard.poor{opacity:.5} .card button.shopcard.ask{border-color:#ffd54a} .card button.shopcard.ask small{color:var(--text)}
+  .coinstat b{color:#ffd54a}
+  body.lightsky header, body.lightsky .steps, body.lightsky #status{text-shadow:0 1px 4px rgba(0,0,0,.75)}
+  body.lightsky header{background:linear-gradient(rgba(10,11,14,.85),rgba(10,11,14,0))}
+  #coinPop{position:fixed;top:calc(env(safe-area-inset-top) + 70px);left:50%;transform:translateX(-50%);color:#ffd54a;font-weight:800;font-size:16px;opacity:0;pointer-events:none;text-shadow:0 1px 6px #000}
+  #coinPop.go{animation:coinup 1.6s ease-out}
+  @keyframes coinup{0%{opacity:0;transform:translate(-50%,10px)}15%{opacity:1}100%{opacity:0;transform:translate(-50%,-30px)}}
+  @media (max-width:460px){ .stat:not(.solo-only):not(.coinstat){display:none} }
   #toast small{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-top:4px}
   #toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);padding:14px 26px;border-radius:16px;font-size:22px;font-weight:800;
     background:var(--panel);border:2px solid var(--p1);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
@@ -154,6 +171,7 @@
   </div>
   <div class="stats">
     <div class="stat solo-only"><b id="score">0</b><span>النقاط</span></div>
+    <div class="stat coinstat"><b id="coins">0</b><span>🪙</span></div>
     <div class="score2" id="scores"></div>
     <div class="stat"><b id="floors">18</b><span>الطوابق</span></div>
     <button id="mute" title="الصوت">🔊</button>
@@ -163,6 +181,7 @@
 </header>
 <div id="timer" class="paused"><span>⏱</span><span id="tnum">25</span><div class="tbar"><div></div></div><span id="probes">👆2</span></div>
 <div id="press"></div>
+<div id="coinPop"></div>
 <div id="hud" dir="ltr">
   <div class="hh">TELEMETRY <span id="hudFps"></span></div>
   <div class="hrow"><span>L arm</span><b id="hL">—</b></div>
@@ -199,7 +218,7 @@
 <div id="overlay"><div class="card"><h2 id="overTitle">انهار البرج!</h2><p id="final">نقلت 0 قطعة</p><div class="row"><button id="again">العب مجدداً</button><button id="nextRound" hidden>الجولة التالية</button><button id="toMenu" class="ghost">القائمة</button></div></div></div>
 <div id="menu" class="show"><div class="card menu">
   <h2>روبو برج</h2><p>اسحب القطع من البرج دون أن يسقط</p>
-  <div class="seg tabs" id="tabs"><button data-tab="free" class="on">لعب حر</button><button data-tab="match">مباراة</button><button data-tab="daily">تحدي اليوم</button></div>
+  <div class="seg tabs" id="tabs"><button data-tab="free" class="on">لعب حر</button><button data-tab="match">مباراة</button><button data-tab="daily">تحدي اليوم</button><button data-tab="shop">المتجر 🪙</button></div>
   <section data-panel="free">
     <p class="hint">أنت والبرج: اجمع أكبر عدد من النقاط قبل أن يسقط.</p>
     <button id="m1">ابدأ</button>
@@ -212,6 +231,12 @@
     <div class="seg rounds" id="rounds"><button data-r="1" class="on">جولة واحدة</button><button data-r="5">أفضل من 5 جولات</button></div>
     <button id="startMatch">ابدأ المباراة</button>
   </section>
+  <section data-panel="shop" hidden>
+    <div class="coinbar">رصيدك <b id="shopCoins">0</b> 🪙</div>
+    <p class="hint">تكسب العملات من كل قطعة تنقلها، والفوز بتحدي اليوم، وإكمال مهمة الطاولة، وتجربة الهدم.</p>
+    <div id="shopHint" class="hint"></div>
+    <div id="shopList"></div>
+  </section>
   <section data-panel="daily" hidden>
     <div id="dailyInfo" class="hint"></div>
     <button id="startDaily">ابدأ التحدي</button>
@@ -220,10 +245,6 @@
   <div class="seg shapes" id="shapes"></div>
   <div class="label">البيئة</div>
   <div class="seg envs" id="envs"></div>
-  <div class="label">المظهر</div>
-  <div class="seg skins" id="woodSkins"></div>
-  <div class="seg skins" id="armSkins"></div>
-  <div id="skinHint" class="hint"></div>
   <div id="records" class="hint"></div>
 </div></div>
 <div id="toast"></div>
@@ -286,7 +307,7 @@ controls.rotateSpeed = 0.9;
 controls.target.set(0, 3, 0);
 
 // lights
-scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x16171a, 0.35));
+const hemi = new THREE.HemisphereLight(0xdfe6ff, 0x16171a, 0.35); scene.add(hemi);
 const key = new THREE.DirectionalLight(0xfff4e6, 2.6);
 key.position.set(5, 13, 8); key.target.position.set(0, 2, 0);
 key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
@@ -317,7 +338,21 @@ const V3 = (x, y, z) => ({ x, y, z });
 
 // ---------- wood textures ----------
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function marbleTexture(seed) {               // white stone with soft grey veins
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 256;
+  const g = c.getContext('2d'), r = rng(seed);
+  g.fillStyle = `hsl(${205 + r() * 20},8%,${90 + r() * 4}%)`; g.fillRect(0, 0, 1024, 256);
+  for (let i = 0; i < 9; i++) {
+    let x = r() * 1024, y = r() * 256; const w = 0.6 + r() * 2.2;
+    g.strokeStyle = `hsla(215,10%,${38 + r() * 25}%,${0.25 + r() * 0.4})`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 40; k++) { x += 8 + r() * 26; y += (r() - 0.5) * 30; g.lineTo(x, y); }
+    g.stroke();
+  }
+  for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(120,130,140,${r() * 0.06})`; g.fillRect(r() * 1024, r() * 256, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
+}
 function woodTexture(seed, skin = 'natural') {
+  if (skin === 'marble') return marbleTexture(seed);
   const c = document.createElement('canvas'); c.width = 1024; c.height = 256;
   const g = c.getContext('2d'), r = rng(seed);
   let h = 30 + r() * 7, s = 42 + r() * 14, l = 70 + r() * 9;
@@ -344,8 +379,8 @@ function woodTexture(seed, skin = 'natural') {
 const TEX = {};
 // lacquered colours: coral red, orange, yellow, mint, blue, violet, pink (hue, saturation, lightness)
 const BLOCK_COLORS = [[2, 84, 46], [26, 95, 48], [45, 96, 50], [152, 64, 36], [206, 84, 42], [262, 72, 52], [334, 82, 52]];
-const woodTexFor = skin => TEX[skin] ||= Array.from({ length: skin === 'painted' ? 16 : skin === 'colors' ? 14 : 10 },
-  (_, i) => woodTexture(skin === 'colors' ? i : 1234 + i * 77, skin));
+const woodTexFor = skin => { if (skin === 'neon') skin = 'colors';     // neon is the colours, lit from within
+  return TEX[skin] ||= Array.from({ length: skin === 'painted' ? 16 : skin === 'colors' ? 14 : 10 }, (_, i) => woodTexture(skin === 'colors' ? i : 1234 + i * 77, skin)); };
 let woodSkin = 'colors';
 const woodMat = i => new THREE.MeshPhysicalMaterial({ map: woodTexFor(woodSkin)[i % woodTexFor(woodSkin).length], roughness: woodSkin === 'colors' ? 0.4 : 0.58, metalness: 0, clearcoat: woodSkin === 'colors' ? 0.55 : 0.12, clearcoatRoughness: 0.55, sheen: 0.2, sheenRoughness: 0.8, sheenColor: new THREE.Color(0xfff0d8) });
 
@@ -429,9 +464,15 @@ function buildTower() {
   paintBlocks();
 }
 function paintBlocks() {
-  const tex = woodTexFor(woodSkin), lac = woodSkin === 'colors';
+  const tex = woodTexFor(woodSkin), lac = woodSkin === 'colors' || woodSkin === 'neon' || woodSkin === 'marble', neon = woodSkin === 'neon';
   blocks.forEach(b => { if (b.kind !== 'wood') return; const m = b.mesh.material;
-    m.map = tex[b.ti % tex.length]; m.roughness = lac ? 0.4 : 0.58; m.clearcoat = lac ? 0.55 : 0.12; m.needsUpdate = true; });
+    m.map = tex[b.ti % tex.length]; m.roughness = woodSkin === 'marble' ? 0.22 : lac ? 0.4 : 0.58; m.clearcoat = lac ? 0.55 : 0.12;
+    const [h] = BLOCK_COLORS[b.ti % 7];
+    // neon: a dark body lit from within by a fully saturated colour (the glow survives selection)
+    b.em = neon ? { c: new THREE.Color().setHSL(h / 360, 1, 0.5), i: 0.42 } : null;   // strong enough to glow, low enough that tone mapping keeps it saturated
+    m.color.setScalar(neon ? 0.16 : 1); m.sheen = neon ? 0 : 0.2;
+    if (b !== G.sel) { m.emissive = b.em ? b.em.c : new THREE.Color(0); m.emissiveIntensity = b.em ? b.em.i : 0; }
+    m.needsUpdate = true; });
 }
 const quatOf = b => { const r = b.body.rotation(); return new THREE.Quaternion(r.x, r.y, r.z, r.w); };
 const isAxisX = b => { const v = new THREE.Vector3(1, 0, 0).applyQuaternion(quatOf(b)); return Math.abs(v.x) > Math.abs(v.z); };
@@ -882,7 +923,9 @@ const PCOL = PCSS.map(c => new THREE.Color(c));
 const multi = () => G.players.length > 1;
 const humanTurn = () => !G.players[G.turn]?.ai;
 const cur = () => G.players[G.turn];
-function highlight(b, on) { if (!b) return; b.mesh.material.emissive = on ? PCOL[G.turn] : new THREE.Color(0); b.mesh.material.emissiveIntensity = on ? (b.kind === 'wood' ? 0.28 : 0.5) : 0; }
+function highlight(b, on) { if (!b) return; const m = b.mesh.material;
+  if (on) { m.emissive = PCOL[G.turn]; m.emissiveIntensity = b.kind === 'wood' ? (b.em ? 0.8 : 0.28) : 0.5; }
+  else { m.emissive = b.em ? b.em.c : new THREE.Color(0); m.emissiveIntensity = b.em ? b.em.i : 0; } }
 // how much of the tower's weight rests on this block, measured from the solver's real contact impulses
 function loadOn(b) {
   let imp = 0;
@@ -994,6 +1037,7 @@ function award(b) {
   if (b.kind === 'gold') { parts.push(['ذهبية ×2', total]); total *= 2; }
   cur().pts += total; G.points = cur().pts;
   G.lastAward = total;
+  if (!cur().ai && !G.auto) addCoins(Math.max(1, total / 10));          // the auto player earns no coins
   if (total >= 55) applause(1.3); else if (total >= 35) applause(0.8);
   toast(`+${total}`, PCSS[G.turn], parts.slice(1).map(p => `${p[0]} +${p[1]}`).join(' · '));
   return total;
@@ -1022,7 +1066,7 @@ function endRound(reason) {
   ui();
   const gen = G.gen;
   // keep simulating the fall for 2 s of physics time, then replay from 1.6 s before the collapse
-  if (reason === 'win') { buzz([30, 60, 30, 60, 120]); cheer(); }
+  if (reason === 'win') { buzz([30, 60, 30, 60, 120]); cheer(); addCoins(25, 'تحدي اليوم'); }
   if (reason === 'collapse') G.pendingReplay = { at: G.simT + 2.0, from: G.simT - 1.6, gen };
   else setTimeout(() => { if (gen === G.gen) showResult(); }, 900);
 }
@@ -1043,6 +1087,7 @@ function showResult() {
       if (!last) { $('nextRound').hidden = false; $('again').hidden = true; } else cheer();
     } else {
       const rest = G.players.filter(p => p !== who).sort((a, b) => b.pts - a.pts), top = rest.filter(p => p.pts === rest[0].pts);
+      if (top.length === 1 && !top[0].ai) addCoins(10, 'الفوز');
       $('final').innerHTML = (top.length > 1 ? `🤝 تعادل: <b class="win">${top.map(p => esc(p.name)).join(' و ')}</b><br>` : `🏆 الفائز: <b class="win">${esc(rest[0].name)}</b><br>`) + G.players.map(p => `${esc(p.name)}: ${p.pts}`).join(' · ');
     }
   } else {
@@ -1085,19 +1130,106 @@ function feelSound(lvl) {                           // a loose block rattles hig
 const RECS = { bestPoints: 0, bestBlocks: 0, tallest: 18, totalBlocks: 0, games: 0, dailyWins: 0, daily: {}, wood: 'colors', arms: 'white' };
 try { Object.assign(RECS, JSON.parse(localStorage.getItem('robo-records') || '{}')); } catch {}
 const saveRecs = () => { try { localStorage.setItem('robo-records', JSON.stringify(RECS)); } catch {} };
-const NEED = { totalBlocks: n => `انقل ${n} قطع إجمالاً`, bestPoints: n => `اجمع ${n} نقطة في لعبة واحدة`, games: n => `العب ${n} جولات`, tallest: n => `ابنِ برجاً من ${n} طابقاً`, dailyWins: n => `انجح في تحدي يوم واحد` };
-const WOOD_SKINS = { colors: { label: 'ألوان' }, natural: { label: 'طبيعي' }, walnut: { label: 'جوز', need: ['totalBlocks', 10] }, painted: { label: 'باستيل', need: ['totalBlocks', 25] }, ebony: { label: 'أبنوس', need: ['bestPoints', 300] } };
-const ARM_SKINS = { white: { label: 'أبيض', c: 0xeceef1, m: 0, r: 0.32 }, carbon: { label: 'كربون', c: 0x26292e, m: 0.2, r: 0.42, need: ['games', 3] },
-  orange: { label: 'برتقالي', c: 0xff7a1a, m: 0, r: 0.35, need: ['tallest', 20] }, gold: { label: 'ذهبي', c: 0xd9a93a, m: 1, r: 0.26, need: ['dailyWins', 1] } };
-const unlocked = sk => !sk.need || RECS[sk.need[0]] >= sk.need[1];
-function applyArmSkin() { const a = ARM_SKINS[RECS.arms] || ARM_SKINS.white; white.color.setHex(a.c); white.metalness = a.m; white.roughness = a.r; }
-function bumpRecords(fn) {
-  const before = [...Object.values(WOOD_SKINS), ...Object.values(ARM_SKINS)].filter(unlocked).length;
-  fn(RECS); saveRecs();
-  const all = [...Object.values(WOOD_SKINS), ...Object.values(ARM_SKINS)], now = all.filter(unlocked);
-  if (now.length > before) { const n = all.filter(sk => sk.need && unlocked(sk) && !sk.seen); n.forEach(sk => sk.seen = true); if (n.length) setTimeout(() => toast('🔓 فُتح مظهر جديد', '#ffd54a', n.map(x => x.label).join(' · ')), 2400); }
+// ---------- shop: coins earned by playing buy looks for the blocks, arms, table and backdrop ----------
+const SHOP = {
+  wood: { title: 'ألوان القطع', items: {
+    colors: { label: 'ألوان', price: 0, sw: 'linear-gradient(90deg,#e5483f,#f7c531,#2f9e6a,#2f8fdc,#7b58d6)' },
+    natural: { label: 'طبيعي', price: 0, sw: 'linear-gradient(90deg,#ead6ad,#dcc08f)' },
+    walnut: { label: 'جوز', price: 50, sw: 'linear-gradient(90deg,#5d3d28,#3f2818)' },
+    painted: { label: 'باستيل', price: 80, sw: 'linear-gradient(90deg,#f5b7c4,#b8d8f5,#c9f0c0,#f7e4a8)' },
+    marble: { label: 'رخام', price: 180, sw: 'linear-gradient(120deg,#f1f3f5 40%,#9aa3ad 45%,#f1f3f5 50%,#e4e8ec)' },
+    ebony: { label: 'أبنوس', price: 150, sw: 'linear-gradient(90deg,#26211d,#14110f)' },
+    neon: { label: 'نيون', price: 200, sw: 'linear-gradient(90deg,#ff4d6d,#ffd23f,#3dffb4,#3da5ff,#b06bff)', glow: true } } },
+  arms: { title: 'الأذرع', items: {
+    white: { label: 'أبيض', price: 0, c: 0xeceef1, m: 0, r: 0.32, sw: '#eceef1' },
+    carbon: { label: 'كربون', price: 50, c: 0x26292e, m: 0.2, r: 0.42, sw: '#26292e' },
+    orange: { label: 'برتقالي', price: 80, c: 0xff7a1a, m: 0, r: 0.35, sw: '#ff7a1a' },
+    gold: { label: 'ذهبي', price: 200, c: 0xd9a93a, m: 1, r: 0.26, sw: 'linear-gradient(135deg,#f6d77a,#b8862a)' } } },
+  table: { title: 'الطاولة', items: {
+    dark: { label: 'داكنة', price: 0, sw: '#1b1c20' },
+    wood: { label: 'خشب', price: 70, sw: 'linear-gradient(90deg,#8a5a34,#6e4526,#8a5a34)' },
+    felt: { label: 'قماش أخضر', price: 70, sw: '#1f6b45' },
+    glass: { label: 'زجاج أسود', price: 110, sw: 'linear-gradient(135deg,#2a2d35,#07080b 60%)' } } },
+  sky: { title: 'الأجواء', items: {
+    night: { label: 'ليلي', price: 0, sw: '#0a0b0e' },
+    sunset: { label: 'غروب', price: 90, sw: 'linear-gradient(180deg,#2a1b4d,#c2557a,#f3a35c)' },
+    studio: { label: 'استوديو', price: 90, sw: 'linear-gradient(180deg,#f0f2f5,#c9ced6)' },
+    space: { label: 'فضاء', price: 140, sw: 'radial-gradient(circle at 30% 40%,#fff 1px,transparent 2px),radial-gradient(circle at 70% 60%,#fff 1px,transparent 2px),#05060c' } } },
+};
+// coins and what you own; looks unlocked earlier by achievements stay yours
+if (RECS.coins == null) RECS.coins = 50;                                   // a welcome gift to buy something right away
+if (!RECS.owned) {
+  const old = { walnut: RECS.totalBlocks >= 10, painted: RECS.totalBlocks >= 25, ebony: RECS.bestPoints >= 300, carbon: RECS.games >= 3, orange: RECS.tallest >= 20, gold: RECS.dailyWins >= 1 };
+  RECS.owned = { wood: ['colors', 'natural', ...['walnut', 'painted', 'ebony'].filter(k => old[k])], arms: ['white', ...['carbon', 'orange', 'gold'].filter(k => old[k])], table: ['dark'], sky: ['night'] };
 }
-Object.values({ ...WOOD_SKINS, ...ARM_SKINS }).forEach(sk => sk.seen = unlocked(sk));
+RECS.table ||= 'dark'; RECS.sky ||= 'night';
+const owns = (cat, k) => SHOP[cat].items[k].price === 0 || RECS.owned[cat].includes(k);
+function bumpRecords(fn) { fn(RECS); saveRecs(); }
+function addCoins(n, why) {
+  n = Math.round(n); if (n <= 0) return;
+  RECS.coins += n; saveRecs(); $('coins').textContent = RECS.coins;
+  const el = $('coinPop'); el.textContent = `+${n} 🪙${why ? ' ' + why : ''}`; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+}
+function applyArmSkin() { const a = SHOP.arms.items[RECS.arms] || SHOP.arms.items.white; white.color.setHex(a.c); white.metalness = a.m; white.roughness = a.r; }
+let tableTex = null;
+function applyTable() {
+  const m = table.material, k = RECS.table;
+  if (k === 'wood' && !tableTex) { tableTex = woodTexture(4242, 'walnut'); tableTex.wrapS = tableTex.wrapT = THREE.RepeatWrapping; tableTex.repeat.set(3, 6); }
+  Object.assign(m, { map: k === 'wood' ? tableTex : null, metalness: k === 'glass' ? 0.3 : 0.05, roughness: { dark: 0.42, wood: 0.5, felt: 0.95, glass: 0.06 }[k],
+    clearcoat: { dark: 0.3, wood: 0.4, felt: 0, glass: 1 }[k], clearcoatRoughness: k === 'glass' ? 0.04 : 0.5 });
+  m.color.setHex({ dark: 0x1b1c20, wood: 0xffffff, felt: 0x1f6b45, glass: 0x08090c }[k]); m.needsUpdate = true;
+}
+const skyTex = {};
+function gradientTex(stops, stars) {
+  const c = document.createElement('canvas'); c.width = 16; c.height = 512; if (stars) c.width = 1024;
+  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, c.height); stops.forEach(([o, col]) => gr.addColorStop(o, col));
+  g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+  if (stars) { const r = rng(9); for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.7})`; const z = r() < 0.08 ? 2 : 1; g.fillRect(r() * c.width, r() * c.height * 0.8, z, z); } }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function applySky() {
+  const k = RECS.sky, S = {
+    night:  { bg: 0x0a0b0e, fog: 0x0a0b0e, floor: 0x08090b, key: 0xfff4e6, hemi: 0.35 },
+    sunset: { tex: () => gradientTex([[0, '#1d1438'], [0.45, '#7a3a6e'], [0.75, '#d9677a'], [1, '#f3a35c']]), fog: 0x5a2f55, floor: 0x1a1020, key: 0xffc58a, hemi: 0.5 },
+    studio: { tex: () => gradientTex([[0, '#f3f5f8'], [1, '#bfc5cd']]), fog: 0xd3d8df, floor: 0xb8bec6, key: 0xffffff, hemi: 0.9 },
+    space:  { tex: () => gradientTex([[0, '#02030a'], [1, '#0c1030']], true), fog: 0x05060c, floor: 0x04050a, key: 0xdfe8ff, hemi: 0.25 },
+  }[k] || {};
+  scene.background = S.tex ? (skyTex[k] ||= S.tex()) : new THREE.Color(S.bg);
+  scene.fog.color.setHex(S.fog); floor.material.color.setHex(S.floor); key.color.setHex(S.key); hemi.intensity = S.hemi;
+  document.body.classList.toggle('lightsky', k === 'studio');
+}
+function equip(cat, k) {
+  RECS[cat] = k; saveRecs();
+  if (cat === 'wood') { woodSkin = k; paintBlocks(); }
+  if (cat === 'arms') applyArmSkin();
+  if (cat === 'table') applyTable();
+  if (cat === 'sky') applySky();
+}
+function drawShop() {
+  $('shopCoins').textContent = RECS.coins; $('coins').textContent = RECS.coins;
+  const root = $('shopList'); root.innerHTML = '';
+  for (const [cat, C] of Object.entries(SHOP)) {
+    const h = document.createElement('div'); h.className = 'label'; h.textContent = C.title; root.appendChild(h);
+    const grid = document.createElement('div'); grid.className = 'shopgrid'; root.appendChild(grid);
+    for (const [k, it] of Object.entries(C.items)) {
+      const card = document.createElement('button'), own = owns(cat, k), on = RECS[cat] === k;
+      card.className = 'shopcard' + (on ? ' on' : '') + (!own && RECS.coins < it.price ? ' poor' : '');
+      card.dataset.cat = cat; card.dataset.item = k;
+      const sw = document.createElement('i'); sw.style.background = it.sw; if (it.glow) sw.style.boxShadow = '0 0 12px #3da5ff';
+      const name = document.createElement('span'); name.textContent = it.label;
+      const tag = document.createElement('small'); tag.textContent = on ? '✓ مستخدم' : own ? 'استخدام' : `🪙 ${it.price}`;
+      card.append(sw, name, tag);
+      card.onclick = () => {
+        if (own) { equip(cat, k); drawShop(); return; }
+        if (RECS.coins < it.price) { $('shopHint').textContent = `تحتاج ${it.price - RECS.coins} عملة إضافية — العب واجمع المزيد`; buzz(30); return; }
+        if (card.dataset.confirm !== '1') { card.dataset.confirm = '1'; tag.textContent = 'تأكيد الشراء؟'; card.classList.add('ask'); return; }
+        RECS.coins -= it.price; RECS.owned[cat].push(k); equip(cat, k); saveRecs();
+        $('shopHint').textContent = `اشتريت «${it.label}» واستُخدم الآن`; applause(0.6); buzz([20, 40, 20]); drawShop();
+      };
+      grid.appendChild(card);
+    }
+  }
+}
 function dailyConfig(d = new Date()) {
   const key = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), r = rng(key);
   const env = ['normal', 'normal', 'quake', 'wind', 'moon'][(r() * 5) | 0];
@@ -1110,18 +1242,7 @@ function drawMenuInfo() {
   const c = dailyConfig(), best = RECS.daily[c.key];
   $('dailyInfo').innerHTML = `${c.shape !== 'classic' ? 'شكل ' + SHAPES[c.shape].label + ' · ' : ''}برج من <b>${c.layers}</b> طابقاً · ${ENVS[c.env]}${c.missing ? ` · ${c.missing} قطع ناقصة` : ''} · ${c.time} ثانية للدور<br>الهدف: انقل <b>${c.goal}</b> قطع دون أن يسقط${best != null ? `<br>أفضل نتيجتك اليوم: ${best} نقطة` : ''}<br><small>نفس التحدي للجميع اليوم</small>`;
   $('records').innerHTML = `أكبر هدم: <b>${RECS.bestDemo || 0}</b> قطعة · أفضل نقاط: <b>${RECS.bestPoints}</b> · أعلى برج: <b>${RECS.tallest}</b> طابقاً · أكثر قطع: <b>${RECS.bestBlocks}</b> · تحديات ناجحة: <b>${RECS.dailyWins}</b>`;
-  const draw = (id, skins, key, apply) => {
-    $(id).innerHTML = '';
-    Object.entries(skins).forEach(([k, sk]) => {
-      const b = document.createElement('button'), ok = unlocked(sk);
-      b.textContent = (ok ? '' : '🔒 ') + sk.label; b.classList.toggle('on', RECS[key] === k); b.dataset.skin = k;
-      b.onclick = () => { if (!ok) { $('skinHint').textContent = `لفتح «${sk.label}»: ${NEED[sk.need[0]](sk.need[1])}`; return; }
-        RECS[key] = k; saveRecs(); apply(); drawMenuInfo(); $('skinHint').textContent = ''; };
-      $(id).appendChild(b);
-    });
-  };
-  draw('woodSkins', WOOD_SKINS, 'wood', () => { woodSkin = RECS.wood; paintBlocks(); });
-  draw('armSkins', ARM_SKINS, 'arms', applyArmSkin);
+  drawShop();
 }
 // ---------- turn timer: shorter as the tower grows ----------
 function turnTime() { const { top } = towerInfo(), base = G.mode === 'daily' ? G.daily.time : 25; return Math.max(8, Math.round(base - Math.max(0, top - (TOWER.layers - 1)) * 1.2)); }
@@ -1518,7 +1639,7 @@ function drawRoster() {
 }
 $('addP').onclick = () => { roster.push({ name: 'اللاعب ' + DIGITS[roster.length], ai: '' }); drawRoster(); };
 drawRoster();
-woodSkin = WOOD_SKINS[RECS.wood] ? RECS.wood : 'colors'; paintBlocks(); applyArmSkin(); drawMenuInfo();
+woodSkin = SHOP.wood.items[RECS.wood] ? RECS.wood : 'colors'; paintBlocks(); applyArmSkin(); applyTable(); applySky(); drawMenuInfo();
 $('startMatch').onclick = () => {
   initAudio();
   startGame('match', roster.map((r, i) => ({ name: r.name.trim() || ('اللاعب ' + DIGITS[i]), ai: r.ai || null })), roundsSel);
@@ -1616,7 +1737,7 @@ async function strike(opt) {
   while (G.gen === gen && G.simT < G.strikeT + 3.2) await wait(0.1);
   if (gen !== G.gen) return;
   const st = demoStats(); G.demoStats = st;
-  if (!auto) bumpRecords(R => { R.bestDemo = Math.max(R.bestDemo || 0, st.fallen); R.games++; });
+  if (!auto) { bumpRecords(R => { R.bestDemo = Math.max(R.bestDemo || 0, st.fallen); R.games++; }); addCoins(Math.min(10, st.fallen / 5)); }
   if (st.fallen >= 10) applause(Math.min(1.5, st.fallen / 25)); else if (st.fallen <= 1) groan();
   startReplay(G.strikeT - 0.5, () => { if (gen === G.gen) (auto && opt.done ? opt.done : showDemoResult)(); });
 }
@@ -1685,7 +1806,7 @@ function showTableResult() {
   G.state = 'over'; ui(); $('nextRound').hidden = true; $('again').hidden = false;
   $('overTitle').textContent = '🎉 أكملت المهمة!';
   $('final').innerHTML = `وضعت ${TABLE_N} قطع على الطاولة بدقة <b class="win">${Math.round(acc * 100)}%</b> · ${G.points} نقطة<br>ثم أسقطت الدفعة الأخيرة ${s.fallen} من ${s.total} قطعة`;
-  $('overlay').classList.add('show'); cheer();
+  $('overlay').classList.add('show'); cheer(); addCoins(15, 'المهمة');
 }
 $('mTable').onclick = () => { initAudio(); startGame('table', [{ name: 'أنت' }]); };
 
@@ -1825,7 +1946,7 @@ resize();
 camera.position.copy(camAnim ? camAnim.p1 : camera.position); if (camAnim) { controls.target.copy(camAnim.t1); camAnim = null; }
 ui();
 $('loading').remove();
-window.__game = { G, pusher, puller, lookAt: (a, off = [0.6, 0.7, 2.6]) => { const t = new THREE.Vector3(...a); camAnim = null; controls.target.copy(t); camera.position.copy(t).add(new THREE.Vector3(...off)); camera.lookAt(t); view = 'free'; }, TEL, strike, aimAt, pickHit, demoStats, SHAPES, placementTarget, capOf, tension, applause, groan, cheer, heartbeat, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
+window.__game = { G, RECS2: () => RECS, addCoins, drawShop, pusher, puller, lookAt: (a, off = [0.6, 0.7, 2.6]) => { const t = new THREE.Vector3(...a); camAnim = null; controls.target.copy(t); camera.position.copy(t).add(new THREE.Vector3(...off)); camera.lookAt(t); view = 'free'; }, TEL, strike, aimAt, pickHit, demoStats, SHAPES, placementTarget, capOf, tension, applause, groan, cheer, heartbeat, RECS, dailyConfig, TOWER, woodSkin: () => woodSkin, aiTurn, roster, ENV, gNow: () => gNow, table, replay: () => RP && { t: RP.t, t0: RP.t0, t1: RP.t1 }, recLen: () => REC.length, AS, looseness, award, bank, initAudio, focus: b => { G.sel = b; setView('close'); G.sel = null; },  pick, gesture: () => gesture, blocks: () => blocks, cam: () => camera.position, ctrlTarget: () => controls.target, project: v => { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; } };
 requestAnimationFrame(frame);
 </script>
 <script>
