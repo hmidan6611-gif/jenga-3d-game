@@ -34,8 +34,10 @@ jobs:
       - name: Create the Android project
         run: |
           npx cap add android
-          # vibration for the haptics, keep the screen awake is not needed
+          # vibration for the haptics
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.VIBRATE" />#' android/app/src/main/AndroidManifest.xml
+          # our own launcher icon (normal, round and adaptive) and splash screen
+          cp -r assets/android-res/. android/app/src/main/res/
           npx cap sync android
 
       - name: Build the APK
