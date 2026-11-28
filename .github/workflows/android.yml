@@ -16,7 +16,7 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     env:
-      HAS_ITCH: ${{ secrets.BUTLER_API_KEY != '' && vars.ITCH_GAME != '' }}
+      HAS_ITCH: ${{ secrets.BUTLER_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -64,7 +64,7 @@ jobs:
         if: env.HAS_ITCH == 'true'
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-          ITCH_GAME: ${{ vars.ITCH_GAME }}
+          ITCH_GAME: mohammad621/robo-tower   # the page https://mohammad621.itch.io/robo-tower
         run: |
           curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default || curl -fsSL -o butler.zip https://broth.itch.ovh/butler/linux-amd64/LATEST/archive/default
           unzip -q butler.zip -d butler && chmod +x butler/butler && ./butler/butler -V
